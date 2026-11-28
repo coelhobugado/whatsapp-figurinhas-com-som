@@ -334,7 +334,6 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/qr-page.ts`](src/qr-page.ts) | Página local com o QR de vinculação |
 | [`src/updater.ts`](src/updater.ts) | Atualização automática (git ou pacote do GitHub) |
 | [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar |
-| [`scripts/arquivar-trafego.mjs`](scripts/arquivar-trafego.mjs) | Copia views, clones e downloads para o ramo `trafego` (workflow diário) |
 
 ```bash
 npm run converter -- video.mp4 [--inteiro] [--trecho 0:42-0:47]   # gera saida/video.webp e saida/video.ogg, sem WhatsApp
