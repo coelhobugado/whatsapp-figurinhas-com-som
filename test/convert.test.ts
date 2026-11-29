@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createAnimatedSticker, createStaticSticker, MAX_ANIMATED_BYTES, MAX_STATIC_BYTES } from '../src/convert.js';
+import {
+  createAnimatedSticker, createStaticSticker, MAX_ANIMATED_BYTES, MAX_AUDIO_BYTES, MAX_SOUND_BYTES, MAX_SOUND_SECONDS, MAX_STATIC_BYTES,
+} from '../src/convert.js';
 import { ConversionError, probe, runFull, withTempDir } from '../src/ffmpeg.js';
 import { syntheticImage, syntheticVideo } from './helpers.js';
 
@@ -136,4 +138,29 @@ test('trecho: começa no ponto pedido e respeita a duração', async () => {
   assert.equal(fim.trimmed, false);
 
   await assert.rejects(createAnimatedSticker(video, { startSeconds: 25 }), /tem só 0:20/);
+});
+
+test('com som, o trecho pedido vai até 30 s e 1 MB; sem pedir, saem 10 s', async () => {
+  const video = await syntheticVideo(MAX_SOUND_SECONDS + 5, true, 160);
+  const longa = await createAnimatedSticker(video, { withAudio: true, maxSeconds: 999 });
+  assert.ok(Math.abs(longa.durationMs - MAX_SOUND_SECONDS * 1000) < 300, `duração ${longa.durationMs}`);
+  assert.ok(longa.sticker.length <= MAX_SOUND_BYTES, `tamanho ${longa.sticker.length}`);
+  assert.ok(longa.audio && longa.audio.length <= MAX_AUDIO_BYTES, String(longa.audioError));
+  assert.equal(longa.soundOnly, true, 'passa dos limites da figurinha comum');
+  assert.equal(longa.trimmed, true);
+
+  const padrao = await createAnimatedSticker(video, { withAudio: true });
+  assert.ok(Math.abs(padrao.durationMs - 10_000) < 300, `duração ${padrao.durationMs}`);
+});
+
+test('sem som, a figurinha fica nos limites oficiais (10 s, 500 KB) mesmo pedindo mais', async () => {
+  // Vídeo sem faixa de áudio pedido com !som: não há som para mandar, então vale o limite da figurinha comum.
+  const semFaixa = await createAnimatedSticker(await syntheticVideo(14, false, 160), { withAudio: true, maxSeconds: 30 });
+  assert.ok(semFaixa.durationMs <= 10_050 && semFaixa.durationMs > 9_500, `duração ${semFaixa.durationMs}`);
+  assert.ok(semFaixa.sticker.length <= MAX_ANIMATED_BYTES);
+  assert.equal(semFaixa.soundOnly, false);
+  // !fig com trecho longo.
+  const fig = await createAnimatedSticker(await syntheticVideo(14, true, 160), { maxSeconds: 30 });
+  assert.ok(fig.durationMs <= 10_050 && fig.durationMs > 9_500, `duração ${fig.durationMs}`);
+  assert.equal(fig.soundOnly, false);
 });

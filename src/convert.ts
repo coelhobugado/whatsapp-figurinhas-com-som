@@ -8,8 +8,22 @@ export const STICKER_SIZE = 512;
 export const MAX_STATIC_BYTES = 100_000;
 export const MAX_ANIMATED_BYTES = 500_000;
 export const MAX_SECONDS = 10;
+/** Duração usada quando ninguém pede um trecho ("!som" sem tempo, ou só com o início). */
+export const DEFAULT_SECONDS = 10;
+/**
+ * Figurinha COM SOM: o WhatsApp aceita bem mais que os limites oficiais da figurinha comum.
+ * Medido em novembro de 2026 (Android): tocaram até o fim figurinhas de 60 s e de 1,36 MB.
+ *
+ * MAX_SOUND_SECONDS pode ser aumentado para até 60. Ficou em 30 porque, quanto mais longa, mais a conversão
+ * demora (segura a fila do grupo) e mais a imagem perde qualidade para caber no tamanho. Para mudar, troque
+ * só o número abaixo: o limite do áudio e os textos de ajuda acompanham.
+ */
+export const MAX_SOUND_SECONDS = 30;
+/** Com folga abaixo do 1,36 MB que tocou no teste (há relato de que a partir de 1,4 MB a figurinha não abre). */
+export const MAX_SOUND_BYTES = 1_000_000;
 export const MAX_INPUT_BYTES = 16 * 1024 * 1024;
-export const MAX_AUDIO_BYTES = 256_000;
+/** Áudio Opus a 64 kbit/s: ~9,5 KB por segundo, com folga. */
+export const MAX_AUDIO_BYTES = Math.max(256_000, MAX_SOUND_SECONDS * 12_000);
 /** Resolução máxima aceita (vídeo até 4K; foto até 100 megapixels): acima disso só gasta CPU e memória. */
 export const MAX_VIDEO_PIXELS = 4096 * 2304;
 export const MAX_IMAGE_PIXELS = 100_000_000;
@@ -33,7 +47,7 @@ export type StickerOptions = {
   withAudio?: boolean;
   /** Começa neste segundo do vídeo (padrão 0). */
   startSeconds?: number;
-  /** Duração desejada (no máximo 10 s). */
+  /** Duração desejada. Padrão 10 s; no máximo 30 s com som (MAX_SOUND_SECONDS) ou 10 s sem som. */
   maxSeconds?: number;
   /** Recebe o tempo de cada etapa, para medir desempenho. */
   onStep?: (step: string, ms: number) => void;
@@ -52,6 +66,11 @@ export type StickerResult = {
   clipSeconds?: number;
   /** O arquivo de origem tem uma faixa de áudio. */
   hasAudio: boolean;
+  /**
+   * Passou dos limites da figurinha comum (500 KB, 10 s): só serve para mandar com som.
+   * Se o som não puder ir junto, é preciso converter de novo sem `withAudio`.
+   */
+  soundOnly?: boolean;
   /** Áudio Ogg/Opus pronto, quando `withAudio` foi pedido e deu certo. */
   audio?: Buffer;
   /** A faixa de áudio existe, mas está em silêncio. */
@@ -176,7 +195,8 @@ export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar'
 }
 
 /**
- * Vídeo/GIF → figurinha animada (WebP 512×512, em loop, até 10 s e 500 KB), opcionalmente com o áudio.
+ * Vídeo/GIF → figurinha animada (WebP 512×512, em loop), opcionalmente com o áudio.
+ * Sem som: até 10 s e 500 KB (limites oficiais). Com som: até 30 s e 1 MB (veja MAX_SOUND_SECONDS).
  *
  * Para ser rápido mesmo com vídeos pesados:
  * 1. decodifica o vídeo uma única vez para um intermediário 512 px (e, em paralelo, extrai o áudio);
@@ -186,7 +206,6 @@ export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar'
 export async function createAnimatedSticker(input: Buffer, options: StickerOptions = {}): Promise<StickerResult> {
   checkInput(input);
   const fit = options.fit ?? 'cortar';
-  const limit = MAX_ANIMATED_BYTES - METADATA_RESERVE;
   const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
     const t = performance.now();
     try { return await work(); } finally { options.onStep?.(step, performance.now() - t); }
@@ -201,7 +220,10 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const total = info.durationSec;
     if (total !== undefined && start > 0 && start > total - 0.2)
       throw new ConversionError(`O vídeo tem só ${formatSeconds(total)}. Escolha um início antes disso.`, 'TRECHO');
-    const wanted = Math.min(MAX_SECONDS, options.maxSeconds ?? MAX_SECONDS);
+    // Os limites maiores só valem quando o som vai junto; vídeo sem faixa de áudio sai como figurinha comum.
+    const sound = !!options.withAudio && info.hasAudio;
+    const limit = (sound ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES) - METADATA_RESERVE;
+    const wanted = Math.min(sound ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
     const seconds = Math.min(wanted, (total ?? start + wanted) - start);
     if (seconds < 0.2) throw new ConversionError('O trecho é curto demais (mínimo 0,2 s).', 'TRECHO');
 
@@ -215,7 +237,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
         (error: Error) => ({ audio: undefined, silent: false, error }))
       : undefined;
 
-    // 1. Intermediário: enquadrado em 512, no máximo 15 quadros/s, só o trecho escolhido (até 10 s).
+    // 1. Intermediário: enquadrado em 512, no máximo 15 quadros/s, só o trecho escolhido.
     const baseFps = Math.min(15, Math.round(info.fps ?? 15)) || 15;
     await timed('decodificar', () => ffmpeg(['-loglevel', 'error', ...seekArgs(start), '-t', seconds.toFixed(3), '-i', source,
       '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', framingFilter(fit, baseFps),
@@ -258,7 +280,9 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h), step[1]));
       if (size <= limit) sticker = withMetadata(await readFile(output), options.meta);
     }
-    if (!sticker) throw new ConversionError('Não consegui deixar a animação abaixo de 500 KB. Tente um trecho mais curto.', 'LIMITE-500KB');
+    if (!sticker) throw sound
+      ? new ConversionError('Não consegui deixar a animação abaixo de 1 MB. Tente um trecho mais curto.', 'LIMITE-1MB')
+      : new ConversionError('Não consegui deixar a animação abaixo de 500 KB. Tente um trecho mais curto.', 'LIMITE-500KB');
 
     const webp = inspectWebp(sticker);
     if (!webp.animated || webp.frames < 2) throw new ConversionError('Esse vídeo é curto ou parado demais para virar animação.', 'ANIMACAO');
@@ -269,6 +293,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       sticker, animated: true, durationMs: webp.durationMs,
       trimmed: (total ?? 0) > start + seconds + 0.05, hasAudio: info.hasAudio,
       startSeconds: start, clipSeconds: seconds,
+      soundOnly: sticker.length > MAX_ANIMATED_BYTES || seconds > MAX_SECONDS + 0.05,
       audio: audio?.audio, audioSilent: audio?.silent, audioError: audio?.error,
     };
   });

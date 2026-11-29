@@ -83,11 +83,11 @@ atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou 
 
 - Funciona mandando a mídia **com a legenda** ou **respondendo** a uma mídia/link com o comando.
 - `inteiro` depois do comando (`!som inteiro`) mantém a imagem toda com bordas transparentes; o padrão corta o centro.
-- **Trecho:** `!som 0:42 <link>` começa no 0:42 e usa até 10 s; `!som 0:42-0:47` usa só esse pedaço. Vale para link e para vídeo
+- **Trecho:** `!som 0:42 <link>` começa no 0:42 e usa 10 s; `!som 0:42-1:05` usa só esse pedaço (até 30 s com som, 10 s sem som). Vale para link e para vídeo
   enviado. Formatos: `42`, `42s`, `0:42`, `1:02:03`. Link do YouTube com `?t=42` já começa ali. Por link, só o trecho é baixado
   quando o vídeo é grande (funciona com vídeos de horas). Código: `parseClip` em `src/commands.ts`, `startSeconds`/`maxSeconds`
   em `src/convert.ts`, `fetchClip` em `src/link-download.ts`.
-- Limites: até **10 s** por figurinha; vídeo enviado de até **16 MB**.
+- Limites: **com som até 30 s** e 1 MB (padrão 10 s sem pedir o fim do trecho); sem som até 10 s e 500 KB; vídeo enviado de até **16 MB**.
 - Reações do bot: 🕒 na fila · ⏳ processando · 🔊 saiu com som · ✅ saiu sem som · ❌ erro.
 - Todo erro volta como uma frase curta + `(erro CÓDIGO · ref abc123)`. Para o usuário dono entender o que houve:
   `!erros abc123` no WhatsApp, `erros abc123` na janela do bot, ou a linha com essa `ref` em `dados/erros.jsonl`.
@@ -117,7 +117,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 |---|---|
 | `src/bot.ts` | Ponto de entrada. Lê `.env`, conecta no WhatsApp, recebe mensagens, fila, mensagens de erro amigáveis, reconexão |
 | `src/commands.ts` | Lista de comandos/apelidos (`ALIASES`), texto do `!ajuda` (`HELP_TEXT`), achar mídia/link na mensagem ou na citada |
-| `src/convert.ts` | Vídeo → WebP animado 512×512 (≤ 500 KB) + áudio Ogg/Opus. Escada de qualidade `LADDER` e estimativa por amostras |
+| `src/convert.ts` | Vídeo → WebP animado 512×512 (≤ 500 KB sem som; ≤ 1 MB e até 30 s com som) + áudio Ogg/Opus. Escada de qualidade `LADDER` e estimativa por amostras |
 | `src/ffmpeg.ts` | Roda FFmpeg/ffprobe sem shell, `checkTools()`, `ConversionError` (mensagem para usuário) vs `ToolError` (só log) |
 | `src/sound-sticker.ts` | Monta e envia a figurinha com som (campos de protobuf não oficiais, patch em `proto.Message.encode`) |
 | `src/webp.ts` | Lê WebP e grava o nome do pacote (EXIF) |
@@ -145,7 +145,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
   `ConversionError`/`LinkError`; as outras em `src/bot.ts` (`trySoundSticker`, `handle`, `onMessage`, `refusalNotice`) e `HELP_TEXT` em `src/commands.ts`.
 - **Novo tipo de erro**: lançar `ConversionError(mensagem, 'CODIGO')` (ou `LinkError`) se a mensagem for para o usuário;
   para erros de sistema, ensinar `classifyError` a reconhecê-lo. Pôr o código na tabela do README e um caso em `test/resiliencia.test.ts`.
-- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. Os limites 512 px / 500 KB / 100 KB vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
+- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; pode subir até 60) e `MAX_SOUND_BYTES` (1 MB; acima de ~1,4 MB não abre). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
 - **Testar conversão sem WhatsApp**: `npm run converter -- video.mp4 [--inteiro]`.
 
 ## 7. Problemas comuns → o que dizer ao usuário

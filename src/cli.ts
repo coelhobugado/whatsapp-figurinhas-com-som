@@ -11,7 +11,7 @@ import { checkTools } from './ffmpeg.js';
 const args = process.argv.slice(2);
 const trechoIndex = args.indexOf('--trecho');
 const trecho = trechoIndex >= 0 ? args[trechoIndex + 1] : undefined;
-const file = args.find((a, i) => !a.startsWith('--') && i !== trechoIndex + 1);
+const file = args.find((a, i) => !a.startsWith('--') && (trechoIndex < 0 || i !== trechoIndex + 1));
 if (!file) { console.error('Uso: npm run converter -- caminho/do/video.mp4 [--inteiro] [--trecho 0:42 | 0:42-0:47]'); process.exit(1); }
 const clip = trecho ? parseClip(`!som ${trecho}`) : undefined;
 if (clip && 'error' in clip) { console.error(clip.error.replace(/\*/g, '')); process.exit(1); }
