@@ -79,6 +79,13 @@ if (-not (FFmpeg-Completo)) {
 }
 Escrever-Ok 'FFmpeg completo'
 
+# 2b. yt-dlp (opcional): reserva para links do YouTube que os baixadores simples não conseguem.
+if (-not (Tem-Comando 'yt-dlp') -and (Tem-Comando 'winget')) {
+  Escrever-Aviso 'Instalando o yt-dlp (reserva para links do YouTube)...'
+  try { winget install -e --id yt-dlp.yt-dlp --accept-package-agreements --accept-source-agreements --silent | Out-Null; Atualizar-Path } catch { }
+}
+if (Tem-Comando 'yt-dlp') { Escrever-Ok 'yt-dlp disponível' } else { Escrever-Aviso 'Sem o yt-dlp (opcional): alguns links do YouTube podem falhar.' }
+
 # 3. Dependências do projeto
 Escrever-Passo 'Instalando as dependências do bot'
 $precisaInstalar = -not (Test-Path 'node_modules') -or

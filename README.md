@@ -238,6 +238,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `LIMITE-500KB`, `LIMITE-100KB`, `ANIMACAO` | Não coube no limite do WhatsApp, ou o vídeo é parado demais |
 | `AUDIO`, `SOM-RECUSADO` | Não deu para extrair o áudio, ou o WhatsApp recusou a versão com som (a figurinha sai sem som) |
 | `LINK-BAIXAR`, `LINK-FOTOS`, `LINK-INVALIDO` | Problema com o link (privado, removido, post só de fotos) |
+| `LINK-BLOQUEADO` | O YouTube entregou o vídeo cortado e o `yt-dlp` não está instalado (veja Solução de problemas) |
 | `WA-DOWNLOAD` | Não conseguiu baixar a mídia do WhatsApp |
 | `ENVIO`, `ENVIO-REDE` | A figurinha ficou pronta, mas o envio falhou |
 | `REDE` | A internet falhou no meio |
@@ -266,7 +267,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `MAX_MESSAGES_PER_MINUTE` | `60` | Ritmo máximo de mensagens enviadas pelo bot. |
 | `DATA_DIR` | `./dados` | Pedidos pendentes e registro de erros (não compartilhe). |
 | `FFMPEG_PATH`, `FFPROBE_PATH` | PATH | Caminho do FFmpeg, se não estiver no PATH. |
-| `YTDLP_PATH` | PATH | `yt-dlp` opcional, usado como reserva se as bibliotecas JS falharem. |
+| `YTDLP_PATH` | PATH | `yt-dlp`, usado como reserva quando as bibliotecas JS falham ou o YouTube entrega o vídeo cortado. Recomendado para quem usa links do YouTube. |
 | `DEBUG` | `false` | Mostra cada mensagem recebida e o tempo de cada etapa (sem conteúdo nem números). |
 | `LOG_LEVEL` | `silent` | Logs internos do Baileys. |
 
@@ -370,6 +371,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 |---|---|
 | "O FFmpeg instalado não tem o encoder…" | Instale um build completo do FFmpeg (veja Requisitos). |
 | QR não aparece | Abra http://localhost:3999 no navegador. |
+| `erro LINK-BLOQUEADO`, ou links do YouTube falhando | O YouTube bloqueia alguns vídeos para baixadores simples. Instale o **yt-dlp**, que o bot usa como reserva: Windows `winget install yt-dlp.yt-dlp`, macOS `brew install yt-dlp`, Linux/Termux `pip install -U yt-dlp`. Depois feche e abra o bot. Os instaladores de 1 clique já tentam instalar. |
 | Não dá para escanear o QR (o bot está no mesmo celular) | Ponha o número do bot em `PAIRING_NUMBER` no `.env`, apague a pasta `sessao/` e abra de novo: aparece um código para digitar no WhatsApp. |
 | Termux: `npm ci` falha compilando `canvas` ou `sharp` | Rode `bash iniciar-termux.sh` (ele instala sem esses pacotes opcionais), ou `npm ci --omit=peer --ignore-scripts`. |
 | Termux: o bot para com a tela apagada | Rode `termux-wake-lock` e tire o Termux da economia de bateria nas configurações do Android. |

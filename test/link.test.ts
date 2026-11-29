@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseCommand } from '../src/commands.js';
-import { findLink, youtubeId } from '../src/link-download.js';
+import { findLink, isTruncated, youtubeId } from '../src/link-download.js';
 
 test('acha links de TikTok, Instagram e YouTube no meio do texto', () => {
   assert.deepEqual(findLink('!som https://vm.tiktok.com/ZMabc123/'), { url: 'https://vm.tiktok.com/ZMabc123/', platform: 'tiktok' });
@@ -42,4 +42,15 @@ test('tempo de início que vem no link do YouTube', async () => {
   assert.equal(youtubeStart('https://www.youtube.com/watch?v=jNQXAC9IVRw&t=90s'), 90);
   assert.equal(youtubeStart('https://www.youtube.com/embed/jNQXAC9IVRw?start=12'), 12);
   assert.equal(youtubeStart('https://youtu.be/jNQXAC9IVRw?si=abc'), undefined);
+});
+
+test('nota quando o download veio cortado (bloqueio do YouTube)', () => {
+  // Caso real: 105 KB de um vídeo que deveria ter ~5 MB.
+  assert.equal(isTruncated(105_140, 5_262_783), true);
+  assert.equal(isTruncated(4_900_000, 5_262_783), false);
+  // A taxa de bits é uma média: arquivo um pouco menor que o esperado é normal.
+  assert.equal(isTruncated(3_000_000, 5_262_783), false);
+  // Sem tamanho esperado (TikTok, Instagram) ou sem content-length, não dá para dizer.
+  assert.equal(isTruncated(105_140, undefined), false);
+  assert.equal(isTruncated(0, 5_262_783), false);
 });

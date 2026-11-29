@@ -60,7 +60,11 @@ export class LinkError extends Error {
 class TooBigError extends Error {}
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-type Candidate = { url: string; title?: string; headers?: Record<string, string> };
+type Candidate = {
+  url: string; title?: string; headers?: Record<string, string>;
+  /** Tamanho que o arquivo deveria ter, quando dá para saber: serve para notar um download que veio cortado. */
+  expectedBytes?: number;
+};
 type Source = { name: string; resolve: (link: string) => Promise<Candidate[]> };
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
@@ -123,7 +127,12 @@ const SOURCES: Record<Platform, Source[]> = {
           const info = await yt.getBasicInfo(id, { client }).catch(() => undefined);
           const formats = (info?.streaming_data?.formats ?? [])
             .filter(f => f.url && f.has_audio !== false && f.mime_type?.startsWith('video/mp4'));
-          if (formats.length) return formats.map(f => ({ url: f.url!, title: info?.basic_info.title }));
+          // O YouTube às vezes entrega só o começo do arquivo (uns 100 KB) a clientes sem o aplicativo oficial.
+          // O tamanho esperado (taxa de bits × duração) deixa o download notar isso e passar para a reserva (yt-dlp).
+          if (formats.length) return formats.map(f => ({
+            url: f.url!, title: info?.basic_info.title,
+            expectedBytes: f.content_length || Math.round((f.bitrate ?? 0) / 8 * (f.approx_duration_ms ?? 0) / 1000) || undefined,
+          }));
         }
         throw new Error('nenhum formato com áudio');
       },
@@ -133,6 +142,11 @@ const SOURCES: Record<Platform, Source[]> = {
 
 // ---------------------------------------------------------------- download
 
+/** O arquivo veio com menos da metade do tamanho esperado? (0 ou desconhecido = não dá para dizer.) */
+export function isTruncated(bytes: number, expectedBytes: number | undefined): boolean {
+  return !!expectedBytes && bytes > 0 && bytes < expectedBytes * 0.5;
+}
+
 /** Baixa um arquivo, desistindo se passar de `maxBytes`. */
 async function fetchLimited(c: Candidate, maxBytes: number): Promise<Buffer> {
   const res = await fetch(c.url, { headers: { 'User-Agent': UA, ...c.headers }, redirect: 'follow', signal: AbortSignal.timeout(90_000) });
@@ -140,6 +154,7 @@ async function fetchLimited(c: Candidate, maxBytes: number): Promise<Buffer> {
   const type = res.headers.get('content-type') ?? '';
   if (/text\/html|application\/json/.test(type)) throw new Error(`resposta não é vídeo (${type})`);
   const length = Number(res.headers.get('content-length') ?? 0);
+  if (isTruncated(length, c.expectedBytes)) { await res.body.cancel(); throw new Error(`arquivo incompleto (${length} de ~${c.expectedBytes} bytes)`); }
   if (length > maxBytes) { await res.body.cancel(); throw new TooBigError(); }
   const chunks: Buffer[] = [];
   let total = 0;
@@ -149,6 +164,7 @@ async function fetchLimited(c: Candidate, maxBytes: number): Promise<Buffer> {
     chunks.push(Buffer.from(chunk));
   }
   if (total < 10_000) throw new Error(`arquivo pequeno demais (${total} bytes)`);
+  if (isTruncated(total, c.expectedBytes)) throw new Error(`arquivo incompleto (${total} de ~${c.expectedBytes} bytes)`);
   return Buffer.concat(chunks);
 }
 
@@ -180,8 +196,10 @@ function hasYtDlp(): Promise<boolean> {
 /** Reserva final: yt-dlp (se instalado). */
 async function viaYtDlp(link: string, maxBytes: number, clip?: LinkClip): Promise<Buffer> {
   return withTempDir(async dir => {
+    // Arquivo único quando existe; senão vídeo + áudio separados (o que o YouTube oferece hoje), juntados em MP4.
     const args = ['--no-playlist', '--no-warnings', '-q', '--max-filesize', String(maxBytes),
-      '-f', 'b[ext=mp4][vcodec!=none][acodec!=none]/b[vcodec!=none][acodec!=none]/b',
+      '-f', 'b[ext=mp4][vcodec!=none][acodec!=none]/bv*[height<=480]+ba/bv*+ba/b', '--merge-output-format', 'mp4',
+      ...(process.env.FFMPEG_PATH ? ['--ffmpeg-location', process.env.FFMPEG_PATH] : []),
       ...(clip ? ['--download-sections', `*${clip.start}-${clip.start + clip.seconds}`, ...(clip.start > 0 ? ['--force-keyframes-at-cuts'] : [])] : []),
       '-o', join(dir, 'video.%(ext)s'), link];
     await new Promise<void>((resolve, reject) => execFile(process.env.YTDLP_PATH || 'yt-dlp', args,
@@ -204,6 +222,8 @@ export type LinkDownloadOptions = {
 export async function downloadFromLink(link: FoundLink, options: LinkDownloadOptions): Promise<LinkVideo> {
   const { maxBytes, clip, log = () => {} } = options;
   let tooBig = false;
+  /** Alguma fonte entregou o arquivo cortado (bloqueio do YouTube). */
+  let blocked = false;
   let userError: LinkError | undefined;
 
   for (const source of SOURCES[link.platform]) {
@@ -229,13 +249,15 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
           }
           continue;
         }
+        if (error instanceof Error && error.message.startsWith('arquivo incompleto')) blocked = true;
         log(`${source.name}: download falhou: ${error instanceof Error ? error.message : error}`);
       }
     }
   }
 
   if (userError) throw userError;
-  if (await hasYtDlp()) {
+  const ytDlp = await hasYtDlp();
+  if (ytDlp) {
     try {
       return { buffer: await viaYtDlp(link.url, maxBytes, clip), platform: link.platform, trimmed: !!clip, startApplied: !!clip };
     } catch (error) {
@@ -244,6 +266,7 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
     }
   }
 
+  if (blocked && !ytDlp) throw new LinkError('O YouTube bloqueou o download desse vídeo. Tente outro vídeo; quem cuida do bot resolve instalando o yt-dlp.', 'LINK-BLOQUEADO');
   if (tooBig) throw new ConversionError(`O vídeo passa de ${Math.round(maxBytes / 1024 / 1024)} MB.`, 'TAMANHO');
   throw new LinkError(`Não consegui baixar esse vídeo do ${PLATFORM_NAME[link.platform]}. ` +
     (link.platform === 'instagram' ? 'Confira se o post é público (conta privada não dá).' : 'Confira se o link está certo e o vídeo é público.'), 'LINK-BAIXAR');

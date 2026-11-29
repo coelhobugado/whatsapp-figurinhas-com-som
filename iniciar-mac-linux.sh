@@ -55,6 +55,14 @@ if ! ffmpeg_ok; then instalar ffmpeg ffmpeg; fi
 ffmpeg_ok || erro "Falta no FFmpeg instalado: $faltando. Instale um FFmpeg completo (com libwebp, libopus e libx264)."
 ok 'FFmpeg completo'
 
+# yt-dlp (opcional): reserva para links do YouTube que os baixadores simples não conseguem. Falhar aqui não impede o bot.
+if ! tem yt-dlp; then
+  if termux; then { pkg install -y python >/dev/null 2>&1 && pip install -q -U yt-dlp >/dev/null 2>&1; } || true
+  elif tem brew; then brew install yt-dlp >/dev/null 2>&1 || true
+  elif tem pipx; then pipx install yt-dlp >/dev/null 2>&1 || true; fi
+fi
+if tem yt-dlp; then ok 'yt-dlp disponível'; else echo '   Sem o yt-dlp (opcional): alguns links do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
+
 passo 'Instalando as dependências do bot'
 if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
   # No Termux os pacotes opcionais com código nativo (canvas, sharp) não compilam; o bot não precisa deles.
