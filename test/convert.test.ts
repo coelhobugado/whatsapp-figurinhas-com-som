@@ -164,3 +164,26 @@ test('sem som, a figurinha fica nos limites oficiais (10 s, 500 KB) mesmo pedind
   assert.ok(fig.durationMs <= 10_050 && fig.durationMs > 9_500, `duração ${fig.durationMs}`);
   assert.equal(fig.soundOnly, false);
 });
+
+test('o áudio da figurinha começa no instante zero mesmo quando o som do vídeo começa atrasado', async () => {
+  // Vídeo de 4 s cuja faixa de áudio só começa em 0,7 s (acontece em vídeos editados e em alguns celulares).
+  const video = await withTempDir(async dir => {
+    const normal = join(dir, 'normal.mp4'), late = join(dir, 'atrasado.mp4');
+    await writeFile(normal, await syntheticVideo(4));
+    const { ffmpeg } = await import('../src/ffmpeg.js');
+    await ffmpeg(['-v', 'error', '-i', normal, '-itsoffset', '0.7', '-i', normal, '-map', '0:v', '-map', '1:a', '-c', 'copy', late]);
+    const { readFile } = await import('node:fs/promises');
+    return readFile(late);
+  });
+  for (const startSeconds of [0, 1]) {
+    const result = await createAnimatedSticker(video, { withAudio: true, startSeconds });
+    assert.ok(result.audio, String(result.audioError));
+    const start = await withTempDir(async dir => {
+      const ogg = join(dir, 'a.ogg');
+      await writeFile(ogg, result.audio!);
+      return Number((await runFull('ffprobe', ['-v', 'error', '-show_entries', 'stream=start_time', '-of', 'csv=p=0', ogg])).stdout.trim());
+    });
+    assert.equal(start, 0, `início do áudio com trecho a partir de ${startSeconds} s`);
+    assert.equal(result.audioSilent, false);
+  }
+});
