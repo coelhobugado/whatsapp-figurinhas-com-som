@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-figurinhas-com-som",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Bot de WhatsApp que transforma vídeos em figurinhas animadas com som (WhatsApp sound sticker bot).",
