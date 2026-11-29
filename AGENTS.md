@@ -87,7 +87,7 @@ atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou 
   enviado. Formatos: `42`, `42s`, `0:42`, `1:02:03`. Link do YouTube com `?t=42` já começa ali. Por link, só o trecho é baixado
   quando o vídeo é grande (funciona com vídeos de horas). Código: `parseClip` em `src/commands.ts`, `startSeconds`/`maxSeconds`
   em `src/convert.ts`, `fetchClip` em `src/link-download.ts`.
-- Limites: **com som até 30 s** e 1 MB (padrão 10 s sem pedir o fim do trecho); sem som até 10 s e 500 KB; vídeo enviado de até **16 MB**.
+- Limites: **com som até 30 s** e 1 MB (vídeo enviado sai inteiro até 30 s; link sem fim de trecho sai com 10 s — `clipLength` em `src/commands.ts`); sem som até 10 s e 500 KB; vídeo enviado de até **16 MB**.
 - Reações do bot: 🕒 na fila · ⏳ processando · 🔊 saiu com som · ✅ saiu sem som · ❌ erro.
 - Todo erro volta como uma frase curta + `(erro CÓDIGO · ref abc123)`. Para o usuário dono entender o que houve:
   `!erros abc123` no WhatsApp, `erros abc123` na janela do bot, ou a linha com essa `ref` em `dados/erros.jsonl`.

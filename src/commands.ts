@@ -1,5 +1,5 @@
 import { normalizeMessageContent, type proto, type WAMessage } from '@whiskeysockets/baileys';
-import type { FitMode } from './convert.js';
+import { DEFAULT_SECONDS, MAX_SECONDS, MAX_SOUND_SECONDS, type FitMode } from './convert.js';
 import { findLink, type FoundLink } from './link-download.js';
 
 export type Command = 'som' | 'figurinha' | 'ajuda' | 'atualizar' | 'erros';
@@ -22,7 +22,7 @@ export const HELP_TEXT = [
   '',
   '*COMO USAR*',
   '🎬 Vídeo ou GIF com a legenda `!som`',
-  '      → figurinha animada *com som*',
+  '      → figurinha animada *com som* (o vídeo inteiro, até 30 s)',
   '🖼️ Foto, vídeo ou GIF com a legenda `!fig`',
   '      → figurinha comum, sem som',
   '↩️ Já mandou? Responda à mídia com o comando.',
@@ -32,9 +32,9 @@ export const HELP_TEXT = [
   '_Funciona com YouTube, TikTok e Instagram._',
   '',
   '*ESCOLHA O TRECHO* ✂️',
-  '`!som 0:42` → começa em 0:42 (10 s)',
+  '`!som 0:42` → começa em 0:42',
   '`!som 0:42-1:05` → só esse pedaço (até 30 s com som)',
-  '_Vale para vídeo e link. Link do YouTube com ?t= já começa no ponto certo._',
+  '_Vale para vídeo e link. De link, sem dizer o fim, saem 10 s. Link do YouTube com ?t= já começa no ponto certo._',
   '',
   '*IMAGEM INTEIRA* 🔲',
   '`!som inteiro` ou `!fig inteiro` → não corta as bordas',
@@ -69,6 +69,18 @@ export function parseUpdateAction(text: string): UpdateAction | undefined {
   if (['off', 'desligar', 'desativar', 'nao', 'não'].includes(arg)) return 'desligar';
   if (['on', 'ligar', 'ativar', 'sim'].includes(arg)) return 'ligar';
   return undefined;
+}
+
+/**
+ * Quantos segundos usar no pedido.
+ * - `!som` num vídeo ENVIADO, sem dizer o fim: o vídeo inteiro, até 30 s (quem manda um vídeo de 13 s quer os 13 s).
+ * - `!som <link>` sem dizer o fim: 10 s (vídeo de link costuma ter minutos).
+ * - Com o fim do trecho (`0:42-1:05`): o pedido, até 30 s com som.
+ * - `!fig`: sempre até 10 s (limite da figurinha sem som).
+ */
+export function clipLength(command: 'som' | 'figurinha', uploaded: boolean, asked?: number): number {
+  if (command !== 'som') return Math.min(MAX_SECONDS, asked ?? DEFAULT_SECONDS);
+  return Math.min(MAX_SOUND_SECONDS, asked ?? (uploaded ? MAX_SOUND_SECONDS : DEFAULT_SECONDS));
 }
 
 /** Trecho escolhido do vídeo, em segundos. */

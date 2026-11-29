@@ -70,7 +70,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 
 | Comando | O que faz |
 |---|---|
-| `!som` (ou `!fs`) | Figurinha animada **com som**. Mande o vídeo com essa legenda ou responda a um vídeo com `!som`. |
+| `!som` (ou `!fs`) | Figurinha animada **com som**, do vídeo inteiro (até 30 s). Mande o vídeo com essa legenda ou responda a um vídeo com `!som`. |
 | `!som <link>` | O mesmo, a partir de um link de **YouTube, TikTok ou Instagram**. |
 | `!som 0:42 <link>` | Começa no **0:42** e usa 10 s. `!som 0:42-1:05` usa só esse pedaço, de **até 30 s**. Também vale com vídeo enviado. |
 | `!fig` (ou `!f`, `!s`) | Figurinha comum, sem som, de foto, vídeo, GIF ou link (aceita o trecho também). |
@@ -81,7 +81,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 - Também dá para **responder** a uma mensagem que tenha o link ou o vídeo com o comando.
 - `!som inteiro` / `!fig inteiro`: mantém a imagem toda (bordas transparentes) em vez de cortar.
 - Reações do bot: 🕒 na fila · ⏳ processando · 🔊 saiu com som · ✅ saiu sem som · ❌ erro.
-- Limites: figurinha **com som de até 30 segundos** (10 s se você não disser o fim do trecho); sem som, até 10 segundos; vídeo enviado de até **16 MB** (por link, vídeos maiores funcionam: só o trecho é baixado).
+- Limites: figurinha **com som de até 30 segundos**. Vídeo enviado com `!som` sai inteiro (até 30 s); de link, sem dizer o fim do trecho, saem 10 s. Sem som, até 10 segundos; vídeo enviado de até **16 MB** (por link, vídeos maiores funcionam: só o trecho é baixado).
 
 ## Instalação
 

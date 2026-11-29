@@ -10,11 +10,11 @@ import makeWASocket, {
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import {
-  ADMIN_HELP_TEXT, allowedNumberWarnings, commandArgument, findMedia, findMessageLink, formatTime, HELP_TEXT, messageText,
+  ADMIN_HELP_TEXT, allowedNumberWarnings, clipLength, commandArgument, findMedia, findMessageLink, formatTime, HELP_TEXT, messageText,
   parseClip, parseCommand, parseFit, parseUpdateAction, phoneVariants, type UpdateAction,
 } from './commands.js';
 import {
-  createAnimatedSticker, createStaticSticker, DEFAULT_SECONDS, MAX_INPUT_BYTES, MAX_SECONDS, MAX_SOUND_SECONDS, type StickerResult,
+  createAnimatedSticker, createStaticSticker, MAX_INPUT_BYTES, MAX_SECONDS, MAX_SOUND_SECONDS, type StickerResult,
 } from './convert.js';
 import {
   classifyError, DownloadError, errorFooter, ErrorLog, formatErrorDetail, formatErrorList, SendError, technicalText,
@@ -319,8 +319,8 @@ function clipNotice(result: StickerResult, startOffset: number, explicit: boolea
   const start = startOffset + (result.startSeconds ?? 0);
   const end = start + (result.clipSeconds ?? result.durationMs / 1000);
   if (explicit || start > 0) return `Usei o trecho de ${formatTime(start)} a ${formatTime(end)}.`;
-  if (result.trimmed) return `Usei só os primeiros ${DEFAULT_SECONDS} segundos. Para outro trecho, mande por exemplo *!som 0:42*; ` +
-    `para mais tempo (até ${MAX_SOUND_SECONDS} s com som), *!som 0:42-1:05*.`;
+  if (result.trimmed) return `Usei só os primeiros ${Math.round(end - start)} segundos. Para outro trecho, mande por exemplo *!som 0:42*` +
+    (end - start < MAX_SOUND_SECONDS - 0.5 ? `; para mais tempo (até ${MAX_SOUND_SECONDS} s com som), *!som 0:42-1:05*.` : '.');
   return undefined;
 }
 
@@ -353,8 +353,8 @@ async function handle(job: PendingJob): Promise<void> {
   const parsedClip = parseClip(text) as Exclude<ReturnType<typeof parseClip>, { error: string }>;
   const linkStart = link?.platform === 'youtube' ? youtubeStart(link.url) : undefined;
   const clip = parsedClip ?? (linkStart ? { start: linkStart } : undefined);
-  // Sem pedir o fim do trecho, saem 10 s. Pedindo, vai até 30 s com som (figurinha comum continua em 10 s).
-  const clipSeconds = Math.min(command === 'som' ? MAX_SOUND_SECONDS : MAX_SECONDS, clip?.seconds ?? DEFAULT_SECONDS);
+  // Vídeo enviado com !som: inteiro, até 30 s. Link sem fim de trecho: 10 s. !fig: até 10 s. (Veja clipLength.)
+  const clipSeconds = clipLength(command, !!media, clip?.seconds);
 
   const started = performance.now();
   const delayMs = Date.now() - job.sentAt;
