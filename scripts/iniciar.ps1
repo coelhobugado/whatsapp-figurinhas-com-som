@@ -79,12 +79,17 @@ if (-not (FFmpeg-Completo)) {
 }
 Escrever-Ok 'FFmpeg completo'
 
-# 2b. yt-dlp (opcional): reserva para links do YouTube que os baixadores simples não conseguem.
+# 2b. yt-dlp (opcional): reserva para links do Instagram e do YouTube que os baixadores simples não conseguem.
+# Fica velho rápido (os sites mudam), então é atualizado a cada abertura: -U no executável, pip se veio pelo pip.
 if (-not (Tem-Comando 'yt-dlp') -and (Tem-Comando 'winget')) {
-  Escrever-Aviso 'Instalando o yt-dlp (reserva para links do YouTube)...'
+  Escrever-Aviso 'Instalando o yt-dlp (reserva para links do Instagram e do YouTube)...'
   try { winget install -e --id yt-dlp.yt-dlp --accept-package-agreements --accept-source-agreements --silent | Out-Null; Atualizar-Path } catch { }
+} elseif (Tem-Comando 'yt-dlp') {
+  # Pelo cmd: com ErrorActionPreference Stop, o PowerShell 5.1 trata a saída de erro redirecionada como erro e pararia aqui.
+  cmd /c 'yt-dlp -U >nul 2>&1'
+  if ($LASTEXITCODE -ne 0 -and (Tem-Comando 'python')) { cmd /c 'python -m pip install -q -U yt-dlp >nul 2>&1' }
 }
-if (Tem-Comando 'yt-dlp') { Escrever-Ok 'yt-dlp disponível' } else { Escrever-Aviso 'Sem o yt-dlp (opcional): alguns links do YouTube podem falhar.' }
+if (Tem-Comando 'yt-dlp') { Escrever-Ok 'yt-dlp disponível' } else { Escrever-Aviso 'Sem o yt-dlp (opcional): links do Instagram e alguns do YouTube podem falhar.' }
 
 # 3. Dependências do projeto
 Escrever-Passo 'Instalando as dependências do bot'

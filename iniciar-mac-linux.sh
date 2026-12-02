@@ -55,13 +55,16 @@ if ! ffmpeg_ok; then instalar ffmpeg ffmpeg; fi
 ffmpeg_ok || erro "Falta no FFmpeg instalado: $faltando. Instale um FFmpeg completo (com libwebp, libopus e libx264)."
 ok 'FFmpeg completo'
 
-# yt-dlp (opcional): reserva para links do YouTube que os baixadores simples não conseguem. Falhar aqui não impede o bot.
+# yt-dlp (opcional): reserva para links do Instagram e do YouTube que os baixadores simples não conseguem.
+# Fica velho rápido (os sites mudam), então é atualizado a cada abertura. Falhar aqui não impede o bot.
 if ! tem yt-dlp; then
   if termux; then { pkg install -y python >/dev/null 2>&1 && pip install -q -U yt-dlp >/dev/null 2>&1; } || true
   elif tem brew; then brew install yt-dlp >/dev/null 2>&1 || true
   elif tem pipx; then pipx install yt-dlp >/dev/null 2>&1 || true; fi
+else
+  { yt-dlp -U || { tem brew && brew upgrade yt-dlp; } || { tem pipx && pipx upgrade yt-dlp; } || pip install -q -U yt-dlp; } >/dev/null 2>&1 || true
 fi
-if tem yt-dlp; then ok 'yt-dlp disponível'; else echo '   Sem o yt-dlp (opcional): alguns links do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
+if tem yt-dlp; then ok 'yt-dlp disponível'; else echo '   Sem o yt-dlp (opcional): links do Instagram e alguns do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
 
 passo 'Instalando as dependências do bot'
 if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then

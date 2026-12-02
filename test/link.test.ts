@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseCommand } from '../src/commands.js';
-import { findLink, isTruncated, youtubeId } from '../src/link-download.js';
+import { findLink, isTruncated, linkFailMessage, youtubeId } from '../src/link-download.js';
 
 test('acha links de TikTok, Instagram e YouTube no meio do texto', () => {
   assert.deepEqual(findLink('!som https://vm.tiktok.com/ZMabc123/'), { url: 'https://vm.tiktok.com/ZMabc123/', platform: 'tiktok' });
@@ -53,4 +53,13 @@ test('nota quando o download veio cortado (bloqueio do YouTube)', () => {
   // Sem tamanho esperado (TikTok, Instagram) ou sem content-length, não dá para dizer.
   assert.equal(isTruncated(105_140, undefined), false);
   assert.equal(isTruncated(0, 5_262_783), false);
+});
+
+test('falha no Instagram aponta para o yt-dlp, não para o post', () => {
+  // O Instagram recusa a consulta anônima (401) até em post público: quem resolve é o yt-dlp, instalado e atualizado.
+  const semYtDlp = linkFailMessage('instagram', false);
+  assert.match(semYtDlp, /instalando o yt-dlp/);
+  assert.doesNotMatch(semYtDlp, /conta privada/);
+  assert.match(linkFailMessage('instagram', true), /atualizando o yt-dlp/);
+  assert.match(linkFailMessage('tiktok', false), /Confira se o link está certo/);
 });

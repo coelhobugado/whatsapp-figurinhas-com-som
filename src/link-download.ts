@@ -8,7 +8,8 @@ import { ConversionError, ffmpeg, withTempDir } from './ffmpeg.js';
  *
  * Cada plataforma tem uma lista de "fontes" (bibliotecas JS) tentadas em ordem: esses
  * scrapers quebram de vez em quando, então se uma falhar a próxima assume. Por último,
- * se o `yt-dlp` estiver instalado, ele também entra como reserva.
+ * se o `yt-dlp` estiver instalado, ele também entra como reserva. No Instagram ele é o que funciona
+ * hoje: a instagram-url-direct recebe 401 do Instagram.
  */
 
 export type Platform = 'tiktok' | 'instagram' | 'youtube';
@@ -268,7 +269,18 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
 
   if (blocked && !ytDlp) throw new LinkError('O YouTube bloqueou o download desse vídeo. Tente outro vídeo; quem cuida do bot resolve instalando o yt-dlp.', 'LINK-BLOQUEADO');
   if (tooBig) throw new ConversionError(`O vídeo passa de ${Math.round(maxBytes / 1024 / 1024)} MB.`, 'TAMANHO');
-  throw new LinkError(`Não consegui baixar esse vídeo do ${PLATFORM_NAME[link.platform]}. ` +
-    (link.platform === 'instagram' ? 'Confira se o post é público (conta privada não dá).' : 'Confira se o link está certo e o vídeo é público.'), 'LINK-BAIXAR');
+  throw new LinkError(linkFailMessage(link.platform, ytDlp), 'LINK-BAIXAR');
+}
+
+/**
+ * Mensagem quando nenhuma fonte conseguiu o vídeo. O Instagram recusa a consulta anônima da
+ * instagram-url-direct (401) até em post público; quem ainda baixa é o yt-dlp, se estiver em dia.
+ */
+export function linkFailMessage(platform: Platform, ytDlp: boolean): string {
+  const start = `Não consegui baixar esse vídeo do ${PLATFORM_NAME[platform]}. `;
+  if (platform !== 'instagram') return start + 'Confira se o link está certo e o vídeo é público.';
+  return start + (ytDlp
+    ? 'Se o post é público, quem cuida do bot resolve atualizando o yt-dlp.'
+    : 'O Instagram bloqueia o baixador simples; quem cuida do bot resolve instalando o yt-dlp.');
 }
 

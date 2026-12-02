@@ -174,7 +174,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `O WhatsApp recusou a conexão (403)` | Número possivelmente bloqueado | Não há conserto no código; usar outro número |
 | `O WhatsApp recusou a versão do bot (405)` | Versão do WhatsApp Web velha | O bot pergunta a atual e tenta de novo sozinho; se repetir (`WHATSAPP-VERSAO`), conferir a internet e abrir de novo. No código: subir `FALLBACK_WA_VERSION` em `src/wa-version.ts` |
 | Figurinha chegou sem som | Vídeo sem áudio, áudio mudo, ou WhatsApp recusou o formato | O bot já explica o motivo na conversa; é comportamento esperado |
-| `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores | Tentar de novo; instalar `yt-dlp` como reserva (`YTDLP_PATH`); atualizar dependências |
+| `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores. No Instagram a `instagram-url-direct` leva 401 e só o `yt-dlp` em dia baixa | Tentar de novo; instalar ou atualizar o `yt-dlp` (`yt-dlp -U` ou `pip install -U yt-dlp`; os instaladores atualizam a cada abertura; `YTDLP_PATH`); atualizar dependências |
 | `Atualização automática: há arquivos do bot modificados…` | Instalação pelo git com arquivos mudados | `git checkout .` para descartar, ou desligar a atualização e atualizar à mão |
 | `Não consegui instalar as dependências novas` | `npm ci` falhou depois de atualizar | Conferir internet e rodar `npm install` na pasta |
 | Usuário recebeu `erro XYZ · ref abc123` | Qualquer falha num pedido | `!erros abc123` mostra o detalhe técnico; tabela de códigos no README |
