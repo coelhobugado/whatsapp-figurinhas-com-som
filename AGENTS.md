@@ -36,7 +36,8 @@ O usuário típico **não é programador**. Ele quer o bot funcionando e talvez 
 **Caminho mais fácil (recomende primeiro):**
 
 - **Windows:** baixar o ZIP do GitHub (**Code › Download ZIP**), extrair e dar dois cliques em `INICIAR-WINDOWS.bat`.
-  Ele instala Node.js e FFmpeg pelo `winget` se faltarem, roda `npm ci`, cria o `.env` (perguntando o nome das figurinhas)
+  Ele instala Node.js e FFmpeg pelo `winget` se faltarem (sem winget, ou se ele falhar, baixa as versões portáteis de nodejs.org,
+  gyan.dev e do GitHub do yt-dlp para `%LOCALAPPDATA%igurinhas-com-som`, confere o SHA-256 e põe no PATH do usuário), roda `npm ci`, cria o `.env` (perguntando o nome das figurinhas)
   e liga o bot abrindo o QR no navegador. Se o Windows mostrar "O Windows protegeu o computador":
   **Mais informações › Executar assim mesmo**. Se disser que não achou o FFmpeg logo após instalar: fechar e abrir de novo.
 - **macOS/Linux:** `bash iniciar-mac-linux.sh` na pasta do projeto (usa Homebrew/apt quando possível).
@@ -146,7 +147,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/updater.ts` | Atualização automática: `checkForUpdate()` (git ou pacote do GitHub), `installTarball`, `saveEnvSetting`. Nunca toca `.env`, `sessao/`, `saida/`, `node_modules/` |
 | `scripts/iniciar-bot.mjs` | O que o `npm start` roda: abre `src/bot.ts` e o reabre quando ele sai com 75 (atualizou) ou 76 (atualizou e precisa de `npm ci`). JS puro, só módulos do Node |
 | `src/cli.ts` | `npm run converter -- video.mp4 [--trecho 0:42-0:47]` — testa a conversão sem WhatsApp, grava em `saida/` |
-| `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget, npm ci, .env, abre o QR) |
+| `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget ou download portátil sem administrador, npm ci, .env, abre o QR) |
 | `iniciar-mac-linux.sh` | O mesmo para macOS/Linux |
 | `scripts/bench.ts` | `npm run bench -- video.mp4` — mede tempo de cada etapa |
 | `test/*.test.ts` | Testes (`node --test`), usam FFmpeg de verdade |

@@ -99,7 +99,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 1. **[Baixe o ZIP da versão mais nova](https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip)** e extraia a pasta.
 2. Dê dois cliques em **`INICIAR-WINDOWS.bat`**.
    - Se o Windows avisar "O Windows protegeu o computador", clique em **Mais informações › Executar assim mesmo**.
-3. Ele instala sozinho o que faltar (Node.js e FFmpeg, pelo `winget`), pergunta o nome que vai aparecer nas figurinhas e liga o bot.
+3. Ele instala sozinho o que faltar (Node.js e FFmpeg, pelo `winget`; se o Windows não tiver o winget, baixa dos sites oficiais sem pedir administrador), pergunta o nome que vai aparecer nas figurinhas e liga o bot.
 4. O navegador abre com um **QR code**. No celular do bot: **WhatsApp › Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie.
 
 Nas próximas vezes, é só dar dois cliques no mesmo arquivo. Para desligar, feche a janela preta.
@@ -489,7 +489,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 
 - Turns phone videos, GIFs, videos sent as documents and **YouTube/TikTok/Instagram/X links** into WhatsApp **stickers with sound** (audio stickers).
 - Pick the exact moment: `!som 0:42 <link>` or `!som 0:42-0:47 <link>`; only that clip is downloaded, so it works with hour-long videos. YouTube `?t=` links start at that time.
-- One-click setup on Windows (`INICIAR-WINDOWS.bat` installs Node.js and FFmpeg via winget and opens the QR code in the browser); `iniciar-mac-linux.sh` for macOS/Linux.
+- One-click setup on Windows (`INICIAR-WINDOWS.bat` installs Node.js and FFmpeg via winget, or downloads the portable builds from the official sites when winget is missing, and opens the QR code in the browser); `iniciar-mac-linux.sh` for macOS/Linux.
 - Fast: ~3–8 s per sticker. The video is decoded once, the WebP quality level is picked by sampling, and the audio is extracted in parallel.
 - Fills the 512×512 square (center crop) or keeps the whole frame with transparent borders (`!som inteiro`).
 - Custom sticker pack name, per-user fair queue, friendly error messages, silent-audio detection, graceful fallback to a regular sticker.
