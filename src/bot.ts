@@ -534,7 +534,7 @@ function requestProblem(command: MediaCommand, text: string, message: WAMessage)
   const media = findMedia(message);
   if (!media && !findMessageLink(message)) {
     return command === 'som'
-      ? 'Mande um vídeo com a legenda *!som*, responda a um vídeo com *!som*, ou mande *!som <link>* do TikTok, Instagram ou YouTube.'
+      ? 'Mande um vídeo com a legenda *!som*, responda a um vídeo com *!som*, ou mande *!som <link>* do TikTok, Instagram, YouTube ou X.'
       : 'Mande uma foto, vídeo ou GIF com a legenda *!fig*, responda a um deles com *!fig*, ou mande *!fig <link>*.';
   }
   if (media && media.fileLength > MAX_INPUT_BYTES) return 'Esse arquivo passa de 16 MB. Corte o vídeo ou mande um menor.';

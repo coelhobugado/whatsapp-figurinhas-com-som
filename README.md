@@ -6,8 +6,8 @@
 
 <p align="center">
   <b>Bot de WhatsApp que transforma qualquer vídeo em figurinha animada com som.</b><br>
-  Até de um <b>link do YouTube, TikTok ou Instagram</b>, começando no <b>segundo exato</b> que você quiser.<br>
-  <i>WhatsApp sound sticker bot: turn any video (or YouTube/TikTok/Instagram link) into an animated sticker with audio. <a href="#english">English below</a>.</i>
+  Até de um <b>link do YouTube, TikTok, Instagram ou X</b>, começando no <b>segundo exato</b> que você quiser.<br>
+  <i>WhatsApp sound sticker bot: turn any video (or YouTube/TikTok/Instagram/X link) into an animated sticker with audio. <a href="#english">English below</a>.</i>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 ## Recursos
 
 - 🔊 **Figurinha com som**: a partir de vídeo de celular, GIF ou vídeo mandado como documento.
-- 🔗 **Direto do link**: YouTube, TikTok ou Instagram, sem baixar nada no celular.
+- 🔗 **Direto do link**: YouTube, TikTok, Instagram ou X (Twitter), sem baixar nada no celular.
 - ⏱️ **Trecho exato**: `!som 0:42` ou `!som 0:42-0:47`, até de vídeos de horas (só o pedaço é baixado). Link do YouTube com tempo (`?t=42`) já começa no ponto certo.
 - 🖱️ **Instalação de 1 clique** no Windows: instala o que falta e abre o QR no navegador.
 - 📱 **Roda no celular**: funciona no [Termux](#termux-android) (Android), conectando por código, sem precisar de computador nem de QR.
@@ -73,7 +73,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 | Comando | O que faz |
 |---|---|
 | `!som` (ou `!fs`) | Figurinha animada **com som**, do vídeo inteiro (até 30 s). Mande o vídeo com essa legenda ou responda a um vídeo com `!som`. |
-| `!som <link>` | O mesmo, a partir de um link de **YouTube, TikTok ou Instagram**. |
+| `!som <link>` | O mesmo, a partir de um link de **YouTube, TikTok, Instagram ou X**. |
 | `!som 0:42 <link>` | Começa no **0:42** e usa 10 s. `!som 0:42-1:05` usa só esse pedaço, de **até 30 s**. Também vale com vídeo enviado. |
 | `!fig` (ou `!f`, `!s`) | Figurinha comum, sem som, de foto, vídeo, GIF ou link (aceita o trecho também). |
 | `!video` (ou `!mp4`, `!v`) | **Responda a uma figurinha** com `!video` e ela vira vídeo: com o som, se for figurinha com som (a animação repete até o som acabar); animada sem som vira GIF; de imagem vira vídeo parado de 5 s. |
@@ -409,7 +409,7 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/convert.ts`](src/convert.ts) | Vídeo → WebP animado + áudio, com a estimativa de tamanho |
 | [`src/sound-sticker.ts`](src/sound-sticker.ts) | Monta e envia a figurinha com som |
 | [`src/webp.ts`](src/webp.ts) | Lê o WebP e grava o nome do pacote (EXIF) |
-| [`src/link-download.ts`](src/link-download.ts) | Baixa vídeos de TikTok/Instagram/YouTube pelo link, com fontes de reserva |
+| [`src/link-download.ts`](src/link-download.ts) | Baixa vídeos de TikTok/Instagram/YouTube/X pelo link, com fontes de reserva |
 | [`src/commands.ts`](src/commands.ts) | Comandos e localização da mídia (inclusive citada) |
 | [`src/queue.ts`](src/queue.ts) | Fila justa entre conversas, em paralelo, com limites e tempo máximo |
 | [`src/limits.ts`](src/limits.ts) | Anti-flood: limite por pessoa/grupo e ritmo de envio |
@@ -433,7 +433,7 @@ npm run check                                # tipos + testes (os testes usam o 
 O bot faz figurinhas com som de até **30 segundos** e 1 MB. Nos nossos testes (Android, novembro de 2026) o WhatsApp tocou até 60 segundos e 1,36 MB; quem cuida do bot pode subir o limite até 60 trocando `MAX_SOUND_SECONDS` em [`src/convert.ts`](src/convert.ts). Figurinha sem som segue o limite oficial: 10 segundos e 500 KB.
 
 **Como fazer figurinha com som no WhatsApp?**
-Rode este bot, mande um vídeo (ou um link do YouTube, TikTok ou Instagram) para o número dele com `!som` e use a figurinha que voltar: dá para reencaminhá-la para outras conversas.
+Rode este bot, mande um vídeo (ou um link do YouTube, TikTok, Instagram ou X) para o número dele com `!som` e use a figurinha que voltar: dá para reencaminhá-la para outras conversas.
 
 **O WhatsApp já não faz isso sozinho?**
 Está começando: desde novembro de 2026 o WhatsApp libera aos poucos, para algumas pessoas, a criação de figurinha com som a partir de um vídeo da galeria. O bot funciona para todo mundo agora e faz o que o app não faz: figurinha direto de link, escolha do trecho exato de vídeos longos e uso em grupo.
@@ -487,7 +487,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 
 **WhatsApp sound sticker bot.** Send a video with the caption `!som` and get back an **animated sticker that plays the video's audio**. Built with Node.js, TypeScript, [Baileys](https://github.com/WhiskeySockets/Baileys) and FFmpeg.
 
-- Turns phone videos, GIFs, videos sent as documents and **YouTube/TikTok/Instagram links** into WhatsApp **stickers with sound** (audio stickers).
+- Turns phone videos, GIFs, videos sent as documents and **YouTube/TikTok/Instagram/X links** into WhatsApp **stickers with sound** (audio stickers).
 - Pick the exact moment: `!som 0:42 <link>` or `!som 0:42-0:47 <link>`; only that clip is downloaded, so it works with hour-long videos. YouTube `?t=` links start at that time.
 - One-click setup on Windows (`INICIAR-WINDOWS.bat` installs Node.js and FFmpeg via winget and opens the QR code in the browser); `iniciar-mac-linux.sh` for macOS/Linux.
 - Fast: ~3–8 s per sticker. The video is decoded once, the WebP quality level is picked by sampling, and the audio is extracted in parallel.

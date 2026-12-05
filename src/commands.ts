@@ -90,7 +90,7 @@ const HELP_TOPICS: Record<string, string> = {
     '🔗 *DIRETO DO LINK*',
     '`!som https://youtu.be/...` → figurinha com som',
     '`!fig https://www.tiktok.com/...` → figurinha comum',
-    '_Funciona com YouTube, TikTok e Instagram. Também dá para responder a uma mensagem com o link._',
+    '_Funciona com YouTube, TikTok, Instagram e X (Twitter). Também dá para responder a uma mensagem com o link._',
     '_De link, sem dizer o fim do trecho, saem 10 s. Link do YouTube com ?t= já começa no ponto certo._',
   ].join('\n'),
   trecho: [
@@ -120,7 +120,7 @@ const HELP_TOPICS: Record<string, string> = {
   dono: ADMIN_HELP_TEXT,
 };
 const TOPIC_ALIASES: Record<string, string> = {
-  links: 'link', youtube: 'link', tiktok: 'link', instagram: 'link',
+  links: 'link', youtube: 'link', tiktok: 'link', instagram: 'link', x: 'link', twitter: 'link',
   tempo: 'trecho', corte: 'trecho', inteiro: 'trecho',
   vídeo: 'video', foto: 'video', mp4: 'video',
   limite: 'limites', reações: 'limites', reacoes: 'limites',
@@ -375,7 +375,7 @@ export function autoStickerMedia(message: WAMessage): MediaSource | undefined {
   return { ...media, message };
 }
 
-/** Link de TikTok/Instagram/YouTube no texto da mensagem ou, se não houver, na mensagem citada. */
+/** Link de TikTok/Instagram/YouTube/X no texto da mensagem ou, se não houver, na mensagem citada. */
 export function findMessageLink(message: WAMessage): FoundLink | undefined {
   const content = normalizeMessageContent(message.message);
   const own = findLink(messageText(content));

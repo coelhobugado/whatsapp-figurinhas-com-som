@@ -10,7 +10,7 @@
 
 Bot de WhatsApp (Node.js + TypeScript + Baileys + FFmpeg) que recebe um vídeo com a legenda `!som`
 e devolve uma **figurinha animada que toca o áudio do vídeo**. Também faz figurinha comum (`!fig`).
-Os dois aceitam link de TikTok/Instagram/YouTube no lugar do vídeo (`!som <link>`, `!fig <link>`).
+Os dois aceitam link de TikTok/Instagram/YouTube/X no lugar do vídeo (`!som <link>`, `!fig <link>`).
 
 Roda no computador do usuário, conectado a um número de WhatsApp como "aparelho conectado" (via QR code).
 
@@ -129,7 +129,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/ffmpeg.ts` | Roda FFmpeg/ffprobe sem shell, `checkTools()`, `ConversionError` (mensagem para usuário) vs `ToolError` (só log) |
 | `src/sound-sticker.ts` | Monta e envia a figurinha com som (campos de protobuf não oficiais, patch em `proto.Message.encode`) |
 | `src/webp.ts` | Lê WebP e grava o nome do pacote (EXIF) |
-| `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
+| `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube/X para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). No X, a 1ª fonte é o endereço público de incorporar posts (`cdn.syndication.twimg.com`, sem biblioteca); post privado ou sensível só pelo `yt-dlp`, e com login nem ele. Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
 | `src/queue.ts` | `FairQueue`: vários pedidos em paralelo, vez da conversa menos atendida, nunca dois da mesma pessoa juntos, limites por pessoa/conversa/total, tempo máximo |
 | `src/limits.ts` | Anti-flood: `RateLimiter` (por pessoa/grupo) e `Pacer` (ritmo de envio, sem perder mensagens) |
 | `src/errors.ts` | `classifyError` (erro → código curto + mensagem), `ErrorLog` (`dados/erros.jsonl`, `!erros`). Erros de usuário: `ConversionError`/`LinkError` com `code` |

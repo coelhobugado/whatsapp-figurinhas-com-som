@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseCommand } from '../src/commands.js';
-import { findLink, isTruncated, linkFailMessage, youtubeId } from '../src/link-download.js';
+import { findLink, isTruncated, linkFailMessage, pickXVideo, xStatusId, xSyndicationToken, youtubeId } from '../src/link-download.js';
 
 test('acha links de TikTok, Instagram e YouTube no meio do texto', () => {
   assert.deepEqual(findLink('!som https://vm.tiktok.com/ZMabc123/'), { url: 'https://vm.tiktok.com/ZMabc123/', platform: 'tiktok' });
@@ -62,4 +62,32 @@ test('falha no Instagram aponta para o yt-dlp, não para o post', () => {
   assert.doesNotMatch(semYtDlp, /conta privada/);
   assert.match(linkFailMessage('instagram', true), /atualizando o yt-dlp/);
   assert.match(linkFailMessage('tiktok', false), /Confira se o link está certo/);
+});
+
+test('acha links de post do X (x.com e twitter.com)', () => {
+  assert.deepEqual(findLink('!som https://x.com/fulano/status/1790637656616943991?s=46'),
+    { url: 'https://x.com/fulano/status/1790637656616943991?s=46', platform: 'x' });
+  assert.equal(findLink('olha https://twitter.com/fulano/status/123456789.')?.url, 'https://twitter.com/fulano/status/123456789');
+  assert.equal(findLink('https://mobile.twitter.com/a_b/status/1')?.platform, 'x');
+  assert.equal(findLink('https://x.com/i/web/status/1790637656616943991')?.platform, 'x');
+  assert.equal(findLink('https://x.com/fulano/status/1/video/1')?.platform, 'x');
+  // Perfil, outro site terminado em x.com: não é post.
+  assert.equal(findLink('https://x.com/fulano'), undefined);
+  assert.equal(findLink('https://fox.com/a/status/1'), undefined);
+  assert.equal(xStatusId('https://x.com/fulano/status/1790637656616943991/video/1'), '1790637656616943991');
+});
+
+test('X: senha do widget de incorporar e escolha da qualidade', () => {
+  assert.match(xSyndicationToken('1790637656616943991'), /^[a-z0-9]+$/);
+  const variant = (bitrate: number, name: string) => ({ bitrate, content_type: 'video/mp4', url: `https://video.twimg.com/${name}.mp4` });
+  const urls = pickXVideo([
+    { type: 'photo' },
+    { type: 'video', video_info: { variants: [
+      { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/lista.m3u8' },
+      variant(288_000, '270p'), variant(10_368_000, '1080p'), variant(2_176_000, '720p'), variant(832_000, '360p'),
+    ] } },
+  ]);
+  // 720p primeiro (cabe e fica nítido), depois as menores e, por último, a de 1080p.
+  assert.deepEqual(urls.map(u => u.split('/').pop()), ['720p.mp4', '360p.mp4', '270p.mp4', '1080p.mp4']);
+  assert.deepEqual(pickXVideo([{ type: 'photo' }]), []);
 });

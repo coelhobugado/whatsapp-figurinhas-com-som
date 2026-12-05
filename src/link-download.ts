@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ConversionError, ffmpeg, withTempDir } from './ffmpeg.js';
 
 /**
- * Pega o vídeo de um link de TikTok, Instagram ou YouTube para virar figurinha (`!som <link>`, `!fig <link>`).
+ * Pega o vídeo de um link de TikTok, Instagram, YouTube ou X para virar figurinha (`!som <link>`, `!fig <link>`).
  *
  * Cada plataforma tem uma lista de "fontes" (bibliotecas JS) tentadas em ordem: esses
  * scrapers quebram de vez em quando, então se uma falhar a próxima assume. Por último,
@@ -12,7 +12,7 @@ import { ConversionError, ffmpeg, withTempDir } from './ffmpeg.js';
  * hoje: a instagram-url-direct recebe 401 do Instagram.
  */
 
-export type Platform = 'tiktok' | 'instagram' | 'youtube';
+export type Platform = 'tiktok' | 'instagram' | 'youtube' | 'x';
 export type FoundLink = { url: string; platform: Platform };
 /** `startApplied`: o arquivo já começa no início pedido (foi cortado na origem), então a conversão não deve pular de novo. */
 export type LinkVideo = { buffer: Buffer; platform: Platform; title?: string; trimmed: boolean; startApplied: boolean };
@@ -23,11 +23,12 @@ const PATTERNS: [Platform, RegExp][] = [
   ['tiktok', /https?:\/\/(?:[a-z0-9-]+\.)?tiktok\.com\/[^\s]+/i],
   ['instagram', /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am)\/(?:[^\s/]+\/)?(?:reels?|p|tv)\/[^\s]+/i],
   ['youtube', /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[^\s]+/i],
+  ['x', /https?:\/\/(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/\d+[^\s]*/i],
 ];
 
-export const PLATFORM_NAME: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
+export const PLATFORM_NAME: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube', x: 'X' };
 
-/** Primeiro link de TikTok, Instagram ou YouTube no texto. */
+/** Primeiro link de TikTok, Instagram, YouTube ou X no texto. */
 export function findLink(text: string): FoundLink | undefined {
   let best: (FoundLink & { index: number }) | undefined;
   for (const [platform, re] of PATTERNS) {
@@ -39,6 +40,30 @@ export function findLink(text: string): FoundLink | undefined {
 
 export function youtubeId(url: string): string | undefined {
   return /(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/.exec(url)?.[1];
+}
+
+/** Número do post num link do X (x.com/.../status/123). */
+export function xStatusId(url: string): string | undefined {
+  return /\/status(?:es)?\/(\d+)/.exec(url)?.[1];
+}
+
+/** A mesma "senha" que o widget de incorporar posts do X calcula a partir do número do post. */
+export function xSyndicationToken(id: string): string {
+  return ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+}
+
+type XMedia = { type?: string; video_info?: { variants?: { bitrate?: number; content_type?: string; url?: string }[] } };
+
+/**
+ * Arquivos MP4 do primeiro vídeo (ou GIF) do post. Primeiro as qualidades até 2,5 Mbps, da melhor para a pior:
+ * a figurinha tem 512 px e o 1080p (~10 Mbps) passaria do limite de tamanho num vídeo de 30 s.
+ */
+export function pickXVideo(media: XMedia[]): string[] {
+  const video = media.find(m => m.type === 'video' || m.type === 'animated_gif');
+  const mp4 = (video?.video_info?.variants ?? []).filter(v => v.content_type === 'video/mp4' && v.url);
+  const light = mp4.filter(v => (v.bitrate ?? 0) <= 2_500_000).sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+  const heavy = mp4.filter(v => (v.bitrate ?? 0) > 2_500_000).sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
+  return nonEmpty([...light, ...heavy].map(v => v.url));
 }
 
 /** Tempo de início que vem no link do YouTube ("Compartilhar › Começar em"): ?t=42, t=42s, t=1m2s, start=42. */
@@ -60,6 +85,8 @@ export class LinkError extends Error {
 
 class TooBigError extends Error {}
 
+const nonEmpty = (urls: (string | undefined | null)[]) => urls.filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u));
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 type Candidate = {
   url: string; title?: string; headers?: Record<string, string>;
@@ -76,7 +103,6 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
-const nonEmpty = (urls: (string | undefined | null)[]) => urls.filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u));
 
 // ---------------------------------------------------------------- fontes por plataforma
 
@@ -136,6 +162,25 @@ const SOURCES: Record<Platform, Source[]> = {
           }));
         }
         throw new Error('nenhum formato com áudio');
+      },
+    },
+  ],
+  x: [
+    {
+      // O endereço que o X usa para mostrar posts incorporados em outros sites: público, sem login e sem biblioteca.
+      // Post de conta privada, sensível ou apagado não vem; aí o yt-dlp tenta.
+      name: 'X (incorporar)',
+      async resolve(link) {
+        const id = xStatusId(link);
+        if (!id) throw new LinkError('Não reconheci esse link do X.', 'LINK-INVALIDO');
+        const res = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${id}&token=${xSyndicationToken(id)}&lang=pt`,
+          { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20_000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const post = await res.json() as { text?: string; mediaDetails?: XMedia[]; quoted_tweet?: { mediaDetails?: XMedia[] } };
+        const media = post.mediaDetails?.length ? post.mediaDetails : post.quoted_tweet?.mediaDetails ?? [];
+        const urls = pickXVideo(media);
+        if (!urls.length && media.length) throw new LinkError('Esse post do X só tem fotos, não um vídeo.', 'LINK-FOTOS');
+        return urls.map(url => ({ url, title: post.text }));
       },
     },
   ],
