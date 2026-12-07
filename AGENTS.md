@@ -160,7 +160,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
   `ConversionError`/`LinkError`; as outras em `src/bot.ts` (`trySoundSticker`, `handle`, `onMessage`, `refusalNotice`) e `HELP_TEXT` em `src/commands.ts`.
 - **Novo tipo de erro**: lançar `ConversionError(mensagem, 'CODIGO')` (ou `LinkError`) se a mensagem for para o usuário;
   para erros de sistema, ensinar `classifyError` a reconhecê-lo. Pôr o código na tabela do README e um caso em `test/resiliencia.test.ts`.
-- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; pode subir até 60) e `MAX_SOUND_BYTES` (1 MB; acima de ~1,4 MB não abre). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
+- **Mudar limites de figurinha** (10 s, 16 MB, 500 KB): constantes no topo de `src/convert.ts`. A figurinha **com som** tem limites próprios, medidos em teste: `MAX_SOUND_SECONDS` (30; pode subir até 60) e `MAX_SOUND_BYTES` (1 MB; **não aumente**: medido em dez/2026, de 1,07 MB para cima o som toca mas a imagem não aparece). Os limites 512 px / 500 KB / 100 KB da figurinha sem som vêm do WhatsApp — **não aumente**, a figurinha passa a ser recusada.
 - **Testar conversão sem WhatsApp**: `npm run converter -- video.mp4 [--inteiro]`.
 
 ## 7. Problemas comuns → o que dizer ao usuário
@@ -176,7 +176,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `O celular desconectou o bot` | Sessão removida no celular | Apagar a pasta `sessao/` e escanear de novo |
 | `O WhatsApp recusou a conexão (403)` | Número possivelmente bloqueado | Não há conserto no código; usar outro número |
 | `O WhatsApp recusou a versão do bot (405)` | Versão do WhatsApp Web velha | O bot pergunta a atual e tenta de novo sozinho; se repetir (`WHATSAPP-VERSAO`), conferir a internet e abrir de novo. No código: subir `FALLBACK_WA_VERSION` em `src/wa-version.ts` |
-| Figurinha com som longa sai travada (5–6 fps) | Para caber em 1 MB, os degraus de `LADDER` tiram quadros: ~10 fps em 10 s, 6 em 20 s, 5 em 30 s. Converter para webm ou baixar a resolução antes não muda nada | Usar um trecho menor (`!som 0:00-0:10`); o bot já sugere isso (`choppyNotice` em `src/commands.ts`) |
+| Figurinha com som longa sai travada (5–6 fps) | Para caber em 1 MB, os degraus de `LADDER` tiram quadros: num vídeo com bastante movimento, ~10 fps em 10 s, 7 em 20 s, 5 em 30 s (sobe até dois degraus quando sobra espaço, `ROOM_TO_CLIMB`; os 2 últimos degraus são reserva para não dar `LIMITE-1MB`). Converter para webm ou baixar a resolução antes não muda nada | Usar um trecho menor (`!som 0:00-0:10`); o bot já sugere isso (`choppyNotice` em `src/commands.ts`) |
 | Figurinha chegou sem som | Vídeo sem áudio, áudio mudo, ou WhatsApp recusou o formato | O bot já explica o motivo na conversa; é comportamento esperado |
 | `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores. No Instagram a `instagram-url-direct` leva 401 e só o `yt-dlp` em dia baixa | Tentar de novo; instalar ou atualizar o `yt-dlp` (`yt-dlp -U` ou `pip install -U yt-dlp`; os instaladores atualizam a cada abertura; `YTDLP_PATH`); atualizar dependências |
 | `Atualização automática: há arquivos do bot modificados…` | Instalação pelo git com arquivos mudados | `git checkout .` para descartar, ou desligar a atualização e atualizar à mão |

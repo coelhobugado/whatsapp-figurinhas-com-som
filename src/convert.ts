@@ -12,14 +12,18 @@ export const MAX_SECONDS = 10;
 export const DEFAULT_SECONDS = 10;
 /**
  * Figurinha COM SOM: o WhatsApp aceita bem mais que os limites oficiais da figurinha comum.
- * Medido em novembro de 2026 (Android): tocaram até o fim figurinhas de 60 s e de 1,36 MB.
+ * Medido em novembro de 2026 (Android): tocaram até o fim figurinhas de 60 s.
  *
  * MAX_SOUND_SECONDS pode ser aumentado para até 60. Ficou em 30 porque, quanto mais longa, mais a conversão
  * demora (segura a fila do grupo) e mais a imagem perde qualidade para caber no tamanho. Para mudar, troque
  * só o número abaixo: o limite do áudio e os textos de ajuda acompanham.
  */
 export const MAX_SOUND_SECONDS = 30;
-/** Com folga abaixo do 1,36 MB que tocou no teste (há relato de que a partir de 1,4 MB a figurinha não abre). */
+/**
+ * Tamanho máximo da IMAGEM da figurinha com som. Medido em dezembro de 2026 (Android, mesmo vídeo de 26 s):
+ * até 1,01 MB abriu; de 1,07 MB para cima o som tocou, mas a imagem não apareceu (o limite deve ser 1 MiB).
+ * Não aumente: a figurinha chega "quebrada" e ninguém avisa.
+ */
 export const MAX_SOUND_BYTES = 1_000_000;
 export const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 /** Áudio Opus a 64 kbit/s: ~9,5 KB por segundo, com folga. */
@@ -88,8 +92,13 @@ export type StickerResult = {
  * continua do mesmo tamanho na tela.
  */
 const LADDER: readonly (readonly [number, number, number])[] = [
-  [15, 60, 512], [12, 50, 512], [10, 45, 448], [10, 35, 384], [8, 30, 320], [6, 25, 256], [5, 20, 192],
+  [15, 60, 512], [12, 50, 512], [10, 45, 448], [10, 35, 384], [8, 30, 320], [7, 25, 256], [6, 20, 192],
+  // Reservas: a estimativa só escolhe entre os 7 de cima. Estes entram quando nem o 7º coube
+  // (vídeo longo com muito movimento): figurinha menos fluida é melhor que erro.
+  [5, 20, 192], [4, 15, 160],
 ];
+/** A figurinha saiu com menos que isso do limite: a estimativa errou para baixo, vale tentar o degrau de cima. */
+const ROOM_TO_CLIMB = 0.75;
 
 function withMetadata(webp: Buffer, meta?: StickerMetadata): Buffer {
   return meta?.packName || meta?.publisher ? addStickerMetadata(webp, meta) : webp;
@@ -315,14 +324,27 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       });
     }
 
-    // 3. Codificação final no degrau escolhido; se a estimativa errou, desce um degrau.
-    let sticker: Buffer | undefined;
-    let fps = baseFps;
-    for (let i = first; i < LADDER.length && !sticker; i++) {
+    // 3. Codificação final no degrau escolhido. Se a estimativa errou para cima (não coube), desce um degrau.
+    //    Se errou para baixo (sobrou muito espaço), sobe até dois degraus: a figurinha fica mais fluida e nítida.
+    const encodeStep = async (i: number) => {
       const output = join(dir, `final-${i}.webp`), step = LADDER[i]!;
       const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h), step[1]));
-      if (size <= limit) { sticker = withMetadata(await readFile(output), options.meta); fps = Math.min(step[0], baseFps); }
+      return { i, output, size };
+    };
+    let chosen: { i: number; output: string; size: number } | undefined;
+    for (let i = first; i < LADDER.length && !chosen; i++) {
+      const tried = await encodeStep(i);
+      if (tried.size <= limit) chosen = tried;
     }
+    if (chosen?.i === first) {
+      for (let climbs = 0; climbs < 2 && chosen.i > 0 && chosen.size < limit * ROOM_TO_CLIMB; climbs++) {
+        const better = await encodeStep(chosen.i - 1);
+        if (better.size > limit) break;
+        chosen = better;
+      }
+    }
+    const sticker = chosen && withMetadata(await readFile(chosen.output), options.meta);
+    const fps = chosen ? Math.min(LADDER[chosen.i]![0], baseFps) : baseFps;
     if (!sticker) throw sound
       ? new ConversionError('Não consegui deixar a animação abaixo de 1 MB. Tente um trecho mais curto.', 'LIMITE-1MB')
       : new ConversionError('Não consegui deixar a animação abaixo de 500 KB. Tente um trecho mais curto.', 'LIMITE-500KB');

@@ -378,7 +378,7 @@ O que mais pesa é codificar o WebP animado (2–5 s por tentativa num vídeo pe
 2. **Estima o tamanho** de cada degrau de qualidade com amostras de ~1,5 s (começo, meio e fim), em duas rodadas de amostras paralelas.
 3. **Codifica uma vez**, direto no melhor degrau que deve caber. Se a estimativa errar, desce um degrau.
 
-Os degraus vão de 15 até 5 quadros/s. Num vídeo real com movimento, a figurinha com som sai com uns 10 quadros/s em 10 s, 6 em 20 s e 5 em 30 s: quanto mais longa, mais quadros saem para caber em 1 MB (o tamanho do arquivo enviado não muda isso). Quando ela sai travada só por ser longa, o bot avisa e sugere um trecho menor (`!som 0:00-0:10`).
+Os degraus vão de 15 até 4 quadros/s. Se a figurinha sai bem abaixo do limite (a estimativa errou para baixo), o bot tenta até dois degraus melhores. Num vídeo real com bastante movimento, a figurinha com som sai com uns 10 quadros/s em 10 s, 7 em 20 s e 5 em 30 s; numa animação, 15, 10 e 6. Quanto mais longa, mais quadros saem para caber em 1 MB (o tamanho do arquivo enviado não muda isso). Quando ela sai travada só por ser longa, o bot avisa e sugere um trecho menor (`!som 0:00-0:10`).
 
 | Vídeo de teste | Ingênuo (tentativa por tentativa) | Este bot |
 |---|---|---|
@@ -432,7 +432,7 @@ npm run check                                # tipos + testes (os testes usam o 
 ## Perguntas frequentes
 
 **Qual o tamanho máximo de uma figurinha com som?**
-O bot faz figurinhas com som de até **30 segundos** e 1 MB. Nos nossos testes (Android, novembro de 2026) o WhatsApp tocou até 60 segundos e 1,36 MB; quem cuida do bot pode subir o limite até 60 trocando `MAX_SOUND_SECONDS` em [`src/convert.ts`](src/convert.ts). Figurinha sem som segue o limite oficial: 10 segundos e 500 KB.
+O bot faz figurinhas com som de até **30 segundos** e 1 MB. Nos nossos testes (Android) o WhatsApp tocou até 60 segundos, mas a imagem só aparece até ~1 MB: de 1,07 MB para cima toca o som e a figurinha fica em branco. Quem cuida do bot pode subir a duração até 60 trocando `MAX_SOUND_SECONDS` em [`src/convert.ts`](src/convert.ts). Figurinha sem som segue o limite oficial: 10 segundos e 500 KB.
 
 **Como fazer figurinha com som no WhatsApp?**
 Rode este bot, mande um vídeo (ou um link do YouTube, TikTok, Instagram ou X) para o número dele com `!som` e use a figurinha que voltar: dá para reencaminhá-la para outras conversas.
