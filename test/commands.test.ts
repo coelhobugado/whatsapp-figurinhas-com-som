@@ -95,3 +95,17 @@ test('duração do pedido: vídeo enviado sai inteiro (até 30 s), link sai com 
   assert.equal(clipLength('figurinha', true), 10);
   assert.equal(clipLength('figurinha', false, 25), 10);
 });
+
+test('dica de trecho menor quando a figurinha longa sai travada', async () => {
+  const { choppyNotice } = await import('../src/commands.js');
+  // 30 s de vídeo de 30 fps que precisou descer para 5 quadros/s: avisa, sugerindo 10 s a partir do mesmo início.
+  const aviso = choppyNotice({ fps: 5, sourceFps: 15, startSeconds: 0, clipSeconds: 30 });
+  assert.match(aviso ?? '', /5 quadros por segundo/);
+  assert.match(aviso ?? '', /!som 0:00-0:10/);
+  assert.match(choppyNotice({ fps: 6, sourceFps: 15, startSeconds: 12, clipSeconds: 20 }, 30) ?? '', /!som 0:42-0:52/);
+  // Fluida o bastante, trecho já curto, ou o vídeo já tinha poucos quadros: não avisa.
+  assert.equal(choppyNotice({ fps: 10, sourceFps: 15, clipSeconds: 30 }), undefined);
+  assert.equal(choppyNotice({ fps: 5, sourceFps: 15, clipSeconds: 10 }), undefined);
+  assert.equal(choppyNotice({ fps: 5, sourceFps: 5, clipSeconds: 30 }), undefined);
+  assert.equal(choppyNotice({ clipSeconds: 30 }), undefined);
+});

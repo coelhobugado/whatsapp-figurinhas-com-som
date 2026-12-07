@@ -378,6 +378,8 @@ O que mais pesa é codificar o WebP animado (2–5 s por tentativa num vídeo pe
 2. **Estima o tamanho** de cada degrau de qualidade com amostras de ~1,5 s (começo, meio e fim), em duas rodadas de amostras paralelas.
 3. **Codifica uma vez**, direto no melhor degrau que deve caber. Se a estimativa errar, desce um degrau.
 
+Os degraus vão de 15 até 5 quadros/s. Num vídeo real com movimento, a figurinha com som sai com uns 10 quadros/s em 10 s, 6 em 20 s e 5 em 30 s: quanto mais longa, mais quadros saem para caber em 1 MB (o tamanho do arquivo enviado não muda isso). Quando ela sai travada só por ser longa, o bot avisa e sugere um trecho menor (`!som 0:00-0:10`).
+
 | Vídeo de teste | Ingênuo (tentativa por tentativa) | Este bot |
 |---|---|---|
 | 1080×1920, 12 s, muito movimento | ~22 s | **~7 s** |

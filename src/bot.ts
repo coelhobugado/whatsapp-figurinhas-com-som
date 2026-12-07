@@ -10,7 +10,7 @@ import makeWASocket, {
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import {
-  ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
+  ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, choppyNotice, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
   GROUP_ADMIN_COMMANDS, GROUP_OWNER_COMMANDS, helpText, messageText, parseClip, parseCommand, parseFit, parseOnOff,
   parseStealArgs, parseUpdateAction, phoneVariants, STEAL_HELP, suggestCommand,
   type Command, type GroupAdminCommand, type GroupOwnerCommand, type MediaCommand, type StickerSource, type UpdateAction,
@@ -639,6 +639,8 @@ async function handle(job: PendingJob): Promise<void> {
       if (clipSeconds > MAX_SECONDS) notices.push(`Sem som a figurinha vai só até ${MAX_SECONDS} segundos.`);
     }
     if (!withSound) await sendPlainSticker(message, result);
+    const choppy = choppyNotice(result, startOffset);
+    if (choppy) notices.push(choppy);
     steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
     void react(message, withSound ? '🔊' : '✅');
     if (notices.length) await reply(message, notices.join('\n'));

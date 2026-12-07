@@ -4,7 +4,7 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { formatTime, parseClip } from './commands.js';
+import { choppyNotice, formatTime, parseClip } from './commands.js';
 import { createAnimatedSticker } from './convert.js';
 import { checkTools } from './ffmpeg.js';
 
@@ -30,7 +30,9 @@ await mkdir('saida', { recursive: true });
 await writeFile(join('saida', `${name}.webp`), result.sticker);
 const start = result.startSeconds ?? 0;
 console.log(`Figurinha: saida/${name}.webp — ${(result.sticker.length / 1024).toFixed(0)} KB, ` +
-  `trecho ${formatTime(start)}–${formatTime(start + (result.clipSeconds ?? 0))} (${(result.durationMs / 1000).toFixed(2)} s)`);
+  `trecho ${formatTime(start)}–${formatTime(start + (result.clipSeconds ?? 0))} (${(result.durationMs / 1000).toFixed(2)} s), ${result.fps} quadros/s`);
+const choppy = choppyNotice(result);
+if (choppy) console.log(`Aviso:     ${choppy.replace(/\*/g, '')}`);
 if (result.audio) {
   await writeFile(join('saida', `${name}.ogg`), result.audio);
   console.log(`Áudio:     saida/${name}.ogg — ${(result.audio.length / 1024).toFixed(0)} KB${result.audioSilent ? ' (mudo)' : ''}`);

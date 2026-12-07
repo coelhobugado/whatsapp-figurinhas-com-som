@@ -66,6 +66,9 @@ export type StickerResult = {
   clipSeconds?: number;
   /** O arquivo de origem tem uma faixa de áudio. */
   hasAudio: boolean;
+  /** Quadros por segundo da animação e os que o vídeo oferecia (até 15): menos que isso = o bot tirou quadros para caber. */
+  fps?: number;
+  sourceFps?: number;
   /**
    * Passou dos limites da figurinha comum (500 KB, 10 s): só serve para mandar com som.
    * Se o som não puder ir junto, é preciso converter de novo sem `withAudio`.
@@ -314,10 +317,11 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
 
     // 3. Codificação final no degrau escolhido; se a estimativa errou, desce um degrau.
     let sticker: Buffer | undefined;
+    let fps = baseFps;
     for (let i = first; i < LADDER.length && !sticker; i++) {
       const output = join(dir, `final-${i}.webp`), step = LADDER[i]!;
       const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h), step[1]));
-      if (size <= limit) sticker = withMetadata(await readFile(output), options.meta);
+      if (size <= limit) { sticker = withMetadata(await readFile(output), options.meta); fps = Math.min(step[0], baseFps); }
     }
     if (!sticker) throw sound
       ? new ConversionError('Não consegui deixar a animação abaixo de 1 MB. Tente um trecho mais curto.', 'LIMITE-1MB')
@@ -331,7 +335,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     return {
       sticker, animated: true, durationMs: webp.durationMs,
       trimmed: (total ?? 0) > start + seconds + 0.05, hasAudio: info.hasAudio,
-      startSeconds: start, clipSeconds: seconds,
+      startSeconds: start, clipSeconds: seconds, fps, sourceFps: baseFps,
       soundOnly: sticker.length > MAX_ANIMATED_BYTES || seconds > MAX_SECONDS + 0.05,
       audio: audio?.audio, audioSilent: audio?.silent, audioError: audio?.error,
     };

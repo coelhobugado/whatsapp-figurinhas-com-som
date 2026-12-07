@@ -202,6 +202,23 @@ export function clipLength(command: 'som' | 'figurinha', uploaded: boolean, aske
   return Math.min(MAX_SOUND_SECONDS, asked ?? (uploaded ? MAX_SOUND_SECONDS : DEFAULT_SECONDS));
 }
 
+/** Abaixo disso (quadros por segundo) a animação parece travada. */
+export const CHOPPY_FPS = 6;
+
+/**
+ * Dica quando a figurinha saiu travada só porque é longa: para caber no limite (1 MB com som), o bot tirou quadros.
+ * Não avisa se o vídeo já tinha poucos quadros ou se o trecho já é curto: aí um trecho menor não ajudaria.
+ */
+export function choppyNotice(
+  result: { fps?: number; sourceFps?: number; startSeconds?: number; clipSeconds?: number }, startOffset = 0,
+): string | undefined {
+  const { fps, sourceFps, clipSeconds } = result;
+  if (!fps || !clipSeconds || fps > CHOPPY_FPS || (sourceFps ?? Infinity) <= fps || clipSeconds <= DEFAULT_SECONDS + 0.5) return undefined;
+  const start = startOffset + (result.startSeconds ?? 0);
+  return `Ficou meio travada (${fps} quadros por segundo) porque é longa: para caber no limite do WhatsApp, tirei quadros. ` +
+    `Para ficar mais fluida, use um trecho menor, por exemplo *!som ${formatTime(start)}-${formatTime(start + DEFAULT_SECONDS)}*.`;
+}
+
 /** Trecho escolhido do vídeo, em segundos. */
 export type Clip = { start: number; seconds?: number };
 
