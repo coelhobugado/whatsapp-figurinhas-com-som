@@ -137,5 +137,8 @@ test('entrada local: som de fora vira Ogg/Opus mono 48 kHz, cortado em 30 s', as
   assert.equal(audio.subarray(0, 4).toString('latin1'), 'OggS');
   assert.ok(audio.includes(Buffer.from('OpusHead')));
   assert.ok(Math.abs(durationMs - 2000) < 100, `duração ${durationMs}`);
+  const clip = await normalizeStickerAudio(input, { startSeconds: 0.5, maxSeconds: 1 });
+  assert.ok(Math.abs(clip.durationMs - 1000) < 100, `duração do trecho ${clip.durationMs}`);
+  assert.equal(clip.silent, false);
   await assert.rejects(normalizeStickerAudio(Buffer.from('não é áudio')));
 });

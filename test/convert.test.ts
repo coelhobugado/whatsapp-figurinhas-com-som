@@ -165,6 +165,23 @@ test('sem som, a figurinha fica nos limites oficiais (10 s, 500 KB) mesmo pedind
   assert.equal(fig.soundOnly, false);
 });
 
+test('animação sem áudio próprio pode ter até 30 s quando receberá áudio separado', async () => {
+  const result = await createAnimatedSticker(await syntheticVideo(14, false, 160), {
+    soundLength: true, maxSeconds: MAX_SOUND_SECONDS,
+  });
+  assert.ok(result.durationMs > 10_000 && result.durationMs <= MAX_SOUND_SECONDS * 1000);
+  assert.ok(result.sticker.length <= MAX_SOUND_BYTES);
+  assert.equal(result.hasAudio, false);
+  assert.equal(result.soundOnly, true);
+});
+
+test('repete o vídeo visual curto até completar a duração do áudio separado', async () => {
+  const result = await createAnimatedSticker(await syntheticVideo(2, false, 160), {
+    soundLength: true, loopVideo: true, maxSeconds: 5,
+  });
+  assert.ok(Math.abs(result.durationMs - 5000) < 250, `duração ${result.durationMs}`);
+});
+
 test('o áudio da figurinha começa no instante zero mesmo quando o som do vídeo começa atrasado', async () => {
   // Vídeo de 4 s cuja faixa de áudio só começa em 0,7 s (acontece em vídeos editados e em alguns celulares).
   const video = await withTempDir(async dir => {

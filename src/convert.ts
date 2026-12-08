@@ -49,6 +49,10 @@ export type StickerOptions = {
   meta?: StickerMetadata;
   /** Também extrai o áudio (em paralelo com a imagem). */
   withAudio?: boolean;
+  /** Permite animação de até 30 s quando o áudio será fornecido separadamente. */
+  soundLength?: boolean;
+  /** Repete o vídeo de origem se precisar cobrir toda a duração do áudio separado. */
+  loopVideo?: boolean;
   /** Começa neste segundo do vídeo (padrão 0). */
   startSeconds?: number;
   /** Duração desejada. Padrão 10 s; no máximo 30 s com som (MAX_SOUND_SECONDS) ou 10 s sem som. */
@@ -187,15 +191,22 @@ async function extractAudio(source: string, start: number, seconds: number, outp
  * Áudio que veio pronto de fora (entrada local) → o mesmo Ogg/Opus mono 48 kHz das figurinhas do bot,
  * cortado em MAX_SOUND_SECONDS. Aceita qualquer formato que o FFmpeg leia (ogg, mp3, m4a...).
  */
-export async function normalizeStickerAudio(input: Buffer): Promise<{ audio: Buffer; durationMs: number }> {
+export async function normalizeStickerAudio(
+  input: Buffer, options: { startSeconds?: number; maxSeconds?: number } = {},
+): Promise<{ audio: Buffer; durationMs: number; silent: boolean }> {
   return withTempDir(async dir => {
     const source = join(dir, 'entrada'), output = join(dir, 'som.ogg');
     await writeFile(source, input);
     const info = await probe(source);
     if (!info.hasAudio) throw new ConversionError('O arquivo de som não tem áudio.', 'AUDIO');
-    const seconds = Math.min(MAX_SOUND_SECONDS, info.durationSec ?? MAX_SOUND_SECONDS);
-    const { audio } = await extractAudio(source, 0, seconds, output);
-    return { audio, durationMs: Math.round(seconds * 1000) };
+    const start = Math.max(0, options.startSeconds ?? 0);
+    if (info.durationSec !== undefined && start >= info.durationSec - 0.2)
+      throw new ConversionError('O trecho escolhido está fora da duração do áudio.', 'TRECHO');
+    const remaining = info.durationSec === undefined ? MAX_SOUND_SECONDS : info.durationSec - start;
+    const seconds = Math.min(MAX_SOUND_SECONDS, options.maxSeconds ?? MAX_SOUND_SECONDS, remaining);
+    if (seconds < 0.2) throw new ConversionError('O trecho é curto demais (mínimo 0,2 s).', 'TRECHO');
+    const result = await extractAudio(source, start, seconds, output);
+    return { audio: result.audio, durationMs: Math.round(seconds * 1000), silent: result.silent };
   });
 }
 
@@ -271,11 +282,14 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const total = info.durationSec;
     if (total !== undefined && start > 0 && start > total - 0.2)
       throw new ConversionError(`O vídeo tem só ${formatSeconds(total)}. Escolha um início antes disso.`, 'TRECHO');
-    // Os limites maiores só valem quando o som vai junto; vídeo sem faixa de áudio sai como figurinha comum.
+    // Os limites maiores valem quando o som vai junto ou será fornecido separadamente.
     const sound = !!options.withAudio && info.hasAudio;
-    const limit = (sound ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES) - METADATA_RESERVE;
-    const wanted = Math.min(sound ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
-    const seconds = Math.min(wanted, (total ?? start + wanted) - start);
+    const soundLength = sound || !!options.soundLength;
+    const limit = (soundLength ? MAX_SOUND_BYTES : MAX_ANIMATED_BYTES) - METADATA_RESERVE;
+    const wanted = Math.min(soundLength ? MAX_SOUND_SECONDS : MAX_SECONDS, options.maxSeconds ?? DEFAULT_SECONDS);
+    const seconds = options.loopVideo
+      ? wanted
+      : Math.min(wanted, (total ?? start + wanted) - start);
     if (seconds < 0.2) throw new ConversionError('O trecho é curto demais (mínimo 0,2 s).', 'TRECHO');
 
     // Áudio em paralelo com todo o trabalho de imagem. Falha no áudio não derruba a figurinha.
@@ -290,7 +304,8 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
 
     // 1. Intermediário: enquadrado em 512, no máximo 15 quadros/s, só o trecho escolhido.
     const baseFps = Math.min(15, Math.round(info.fps ?? 15)) || 15;
-    await timed('decodificar', () => ffmpeg(['-loglevel', 'error', ...seekArgs(start), '-t', seconds.toFixed(3), '-i', source,
+    await timed('decodificar', () => ffmpeg(['-loglevel', 'error', ...seekArgs(start),
+      ...(options.loopVideo ? ['-stream_loop', '-1'] : []), '-t', seconds.toFixed(3), '-i', source,
       '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', framingFilter(fit, baseFps),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv444p', base], 120_000)
       .catch((error: unknown) => {

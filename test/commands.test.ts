@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WAMessage } from '@whiskeysockets/baileys';
-import { findMedia, messageText, parseCommand, phoneVariants } from '../src/commands.js';
+import { findMedia, findMessageLink, messageText, parseCommand, phoneVariants } from '../src/commands.js';
 
 test('ALLOWED_NUMBERS aceita número sem 55 e com ou sem o 9 da frente', () => {
   assert.deepEqual(phoneVariants('85 99999-8888'), ['5585999998888', '85999998888', '558599998888']);
@@ -16,6 +16,8 @@ test('reconhece comandos e apelidos, ignorando maiúsculas', () => {
   assert.equal(parseCommand('!SOM'), 'som');
   assert.equal(parseCommand('!som engraçado'), 'som');
   assert.equal(parseCommand('!fig'), 'figurinha');
+  assert.equal(parseCommand('!IMG+SOM https://youtu.be/abcdef12345'), 'imgSom');
+  assert.equal(parseCommand('!vid+som https://youtu.be/abcdef12345'), 'vidSom');
   assert.equal(parseCommand('!ajuda'), 'ajuda');
   assert.equal(parseCommand('som'), undefined);
   assert.equal(parseCommand(''), undefined);
@@ -37,6 +39,16 @@ test('acha o vídeo citado quando o comando é uma resposta', () => {
   assert.equal(media?.gif, true);
   assert.equal(media?.message.key.id, 'VIDEO');
   assert.equal(media?.message.key.participant, 'y@s.whatsapp.net');
+});
+
+test('acha a foto citada e o link enviado junto de !img+som', () => {
+  const message = { key: { id: 'B', remoteJid: 'grupo@g.us' }, message: { extendedTextMessage: {
+    text: '!img+som https://www.youtube.com/watch?v=abcdef12345',
+    contextInfo: { stanzaId: 'IMAGE', participant: 'y@s.whatsapp.net', quotedMessage: { imageMessage: { fileLength: 1000 } } },
+  } } } as WAMessage;
+  assert.equal(parseCommand(messageText(message.message!)), 'imgSom');
+  assert.equal(findMedia(message)?.kind, 'image');
+  assert.deepEqual(findMessageLink(message), { url: 'https://www.youtube.com/watch?v=abcdef12345', platform: 'youtube' });
 });
 
 test('texto sem mídia não acha nada', () => {
@@ -65,6 +77,8 @@ test('trecho: lê início e intervalo em vários formatos', async () => {
   assert.deepEqual(parseClip('!som 0:42 https://youtu.be/x'), { start: 42 });
   assert.deepEqual(parseClip('!som https://youtu.be/x 1:00-1:06'), { start: 60, seconds: 6 });
   assert.deepEqual(parseClip('!som inteiro 0:10'), { start: 10 });
+  assert.deepEqual(parseClip('!img+som 0:42-0:52 https://youtu.be/x', '!img+som'), { start: 42, seconds: 10 });
+  assert.match((parseClip('!vid+som 0:50-0:40', '!vid+som') as { error: string }).error, /!vid\+som/);
   assert.equal(parseClip('!som https://youtu.be/x'), undefined);
   assert.equal(parseClip('!som inteiro'), undefined);
   assert.ok('error' in (parseClip('!som 0:50-0:40') as object));
@@ -94,6 +108,15 @@ test('duração do pedido: vídeo enviado sai inteiro (até 30 s), link sai com 
   assert.equal(clipLength('som', true, 90), 30, 'pedido acima do máximo');
   assert.equal(clipLength('figurinha', true), 10);
   assert.equal(clipLength('figurinha', false, 25), 10);
+});
+
+test('duração de !vid+som e !img+som: padrão diferente, trecho explícito até 30 s', async () => {
+  const { linkedAudioClipLength } = await import('../src/commands.js');
+  assert.equal(linkedAudioClipLength('vidSom'), 10);
+  assert.equal(linkedAudioClipLength('vidSom', 23), 23);
+  assert.equal(linkedAudioClipLength('vidSom', 90), 30);
+  assert.equal(linkedAudioClipLength('imgSom'), 30);
+  assert.equal(linkedAudioClipLength('imgSom', 12), 12);
 });
 
 test('dica de trecho menor quando a figurinha longa sai travada', async () => {

@@ -11,6 +11,7 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import {
   ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, choppyNotice, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
+  linkedAudioClipLength,
   GROUP_ADMIN_COMMANDS, GROUP_OWNER_COMMANDS, helpText, messageText, parseClip, parseCommand, parseFit, parseOnOff,
   parseStealArgs, parseUpdateAction, phoneVariants, STEAL_HELP, suggestCommand,
   type Command, type GroupAdminCommand, type GroupOwnerCommand, type MediaCommand, type StickerSource, type UpdateAction,
@@ -23,8 +24,8 @@ import {
   classifyError, DownloadError, errorFooter, ErrorLog, formatErrorDetail, formatErrorList, SendError, technicalText,
   type ErrorContext,
 } from './errors.js';
-import { checkTools, ConversionError, ffmpegVersion } from './ffmpeg.js';
-import { downloadFromLink, LinkError, PLATFORM_NAME, youtubeStart, type FoundLink, type LinkClip } from './link-download.js';
+import { checkTools, ConversionError, ffmpegVersion, ToolError } from './ffmpeg.js';
+import { downloadFromLink, findLink, LinkError, PLATFORM_NAME, youtubeStart, type FoundLink, type LinkClip } from './link-download.js';
 import { FloodGuard, Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
@@ -118,7 +119,8 @@ function logError(text: string, error?: unknown, reason?: string): void {
 }
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 /** Nome do comando como a pessoa digita ("figurinha" → "!fig"). */
-const commandName = (command: string) => command === 'figurinha' ? '!fig' : `!${command}`;
+const commandName = (command: string) => command === 'figurinha' ? '!fig'
+  : command === 'imgSom' ? '!img+som' : command === 'vidSom' ? '!vid+som' : `!${command}`;
 /** Contagem desde que o bot abriu, para o "status". */
 const stats = { stickers: 0, failures: 0, since: Date.now() };
 
@@ -337,12 +339,13 @@ type UploadedAudio = ReturnType<typeof uploadStickerAudio>;
 
 /** Tenta a figurinha com som; devolve um aviso se precisou cair para a versão sem som. */
 async function trySoundSticker(message: WAMessage, media: { gif: boolean }, result: StickerResult,
-  uploadedAudio: UploadedAudio | undefined, context: ErrorContext): Promise<{ sent: boolean; notice?: string; issue?: string }> {
-  if (!result.hasAudio) return { sent: false, notice: media.gif ? 'GIF não tem som, então mandei sem som.' : 'Esse vídeo não tem áudio, então mandei sem som.' };
-  if (result.audioSilent) return { sent: false, notice: 'O áudio desse vídeo está mudo, então mandei sem som.' };
+  uploadedAudio: UploadedAudio | undefined, context: ErrorContext, audioSource = 'vídeo', command = '!som'):
+  Promise<{ sent: boolean; notice?: string; issue?: string }> {
+  if (!result.hasAudio) return { sent: false, notice: media.gif ? 'GIF não tem som, então mandei sem som.' : `Esse ${audioSource} não tem áudio, então mandei sem som.` };
+  if (result.audioSilent) return { sent: false, notice: `O áudio desse ${audioSource} está mudo, então mandei sem som.` };
   if (!result.audio) {
-    const { footer, code, ref } = reportError(result.audioError ?? new Error('áudio vazio'), '!som (extrair áudio)', { context, code: 'AUDIO', silent: true });
-    return { sent: false, notice: `Não consegui extrair o áudio desse vídeo, então mandei sem som. ${footer}`, issue: `${code} · ref ${ref}` };
+    const { footer, code, ref } = reportError(result.audioError ?? new Error('áudio vazio'), `${command} (extrair áudio)`, { context, code: 'AUDIO', silent: true });
+    return { sent: false, notice: `Não consegui extrair o áudio desse ${audioSource}, então mandei sem som. ${footer}`, issue: `${code} · ref ${ref}` };
   }
   let attempt = 0;
   try {
@@ -357,7 +360,7 @@ async function trySoundSticker(message: WAMessage, media: { gif: boolean }, resu
     soundMemory.remember(sent.id, sent.audio);
     return { sent: true };
   } catch (error) {
-    const { footer, code, ref } = reportError(new SendError(technicalText(error), { cause: error }), '!som (envio com som)',
+    const { footer, code, ref } = reportError(new SendError(technicalText(error), { cause: error }), `${command} (envio com som)`,
       { context, code: 'SOM-RECUSADO', silent: true });
     return { sent: false, notice: `O WhatsApp recusou a versão com som, então mandei sem som. ${footer}`, issue: `${code} · ref ${ref}` };
   }
@@ -518,6 +521,22 @@ async function handleExport(job: PendingJob, command: 'video' | 'foto'): Promise
 
 /** O pedido tem o que precisa? Devolve o texto de orientação se não tiver (sem mídia, grande demais, tempo errado). */
 function requestProblem(command: MediaCommand, text: string, message: WAMessage): string | undefined {
+  if (command === 'imgSom' || command === 'vidSom') {
+    const media = findMedia(message);
+    const expected = command === 'imgSom' ? 'image' : 'video';
+    const commandText = commandName(command);
+    if (!media) return command === 'imgSom'
+      ? `Responda a uma foto com *${commandText} <link>* para usar a foto com o áudio do link.`
+      : `Responda a um vídeo com *${commandText} <link>* para usar o vídeo com o áudio do link.`;
+    if (media.kind !== expected) return command === 'imgSom'
+      ? 'Esse comando é para responder a uma foto. Para um vídeo, use *!vid+som <link>*.'
+      : 'Esse comando é para responder a um vídeo. Para uma foto, use *!img+som <link>*.';
+    if (media.fileLength > MAX_INPUT_BYTES) return 'Esse arquivo passa de 16 MB. Corte o vídeo ou mande um menor.';
+    if (!findLink(text)) return `Inclua o link do YouTube, TikTok, Instagram ou X na mesma mensagem: *${commandText} <link>*.`;
+    const clip = parseClip(text, commandText);
+    if (clip && 'error' in clip) return clip.error;
+    return undefined;
+  }
   if (command === 'roubar') {
     // Usou errado (sem responder a uma figurinha ou sem o nome): explica como se faz.
     const source = findSticker(message);
@@ -538,39 +557,184 @@ function requestProblem(command: MediaCommand, text: string, message: WAMessage)
       : 'Mande uma foto, vídeo ou GIF com a legenda *!fig*, responda a um deles com *!fig*, ou mande *!fig <link>*.';
   }
   if (media && media.fileLength > MAX_INPUT_BYTES) return 'Esse arquivo passa de 16 MB. Corte o vídeo ou mande um menor.';
-  const clip = parseClip(text);
+  const clip = parseClip(text, commandName(command));
   if (clip && 'error' in clip) return clip.error;
   return undefined;
+}
+
+type LinkedAudioOptions = {
+  job: PendingJob;
+  media: NonNullable<ReturnType<typeof findMedia>>;
+  link: FoundLink;
+  clip: { start: number; seconds?: number } | undefined;
+  clipSeconds: number;
+  actor: string;
+  name: string;
+  context: ErrorContext;
+  started: number;
+  late: boolean;
+  isExpired: () => boolean;
+};
+
+/** Cria uma figurinha usando a mídia respondida como visual e um link como áudio. */
+async function handleLinkedAudio({
+  job, media, link, clip, clipSeconds, actor, name, context, started, late, isExpired,
+}: LinkedAudioOptions): Promise<void> {
+  const { message } = job;
+  const meta = stickerMetaFor(message.key.remoteJid);
+  const fit = parseFit(job.text);
+  const steps: string[] = [];
+  const notices: string[] = late ? [LATE_TEXT] : [];
+  const sourceInput = await download(media.message);
+  steps.push(`baixar mídia ${Math.round(performance.now() - started)}ms`);
+  const linkStarted = performance.now();
+  let linkedVideo: Awaited<ReturnType<typeof linkDownload>> | undefined;
+  let audioError: unknown;
+  try {
+    linkedVideo = await linkDownload(link, MAX_INPUT_BYTES, { start: clip?.start ?? 0, seconds: clipSeconds });
+  } catch (error) {
+    if (!(error instanceof LinkError)
+      && (!(error instanceof ConversionError) || error.code !== 'TAMANHO')) throw error;
+    audioError = error;
+  }
+  steps.push(`link ${PLATFORM_NAME[link.platform]} ${Math.round(performance.now() - linkStarted)}ms`);
+  if (isExpired()) return;
+
+  let linkedSound: Awaited<ReturnType<typeof normalizeStickerAudio>> | undefined;
+  if (linkedVideo) {
+    try {
+      linkedSound = await normalizeStickerAudio(linkedVideo.buffer, {
+        startSeconds: linkedVideo.startApplied ? 0 : clip?.start ?? 0,
+        maxSeconds: clipSeconds,
+      });
+    } catch (error) {
+      if (!(error instanceof ToolError)
+        && (!(error instanceof ConversionError) || error.code === 'TRECHO' || error.code === 'TAMANHO')) throw error;
+      audioError = error;
+    }
+  }
+  if (isExpired()) return;
+  if (audioError) {
+    const { footer, code, ref } = reportError(audioError, `${name} (áudio do link)`, { context, silent: true });
+    const reason = audioError instanceof LinkError
+      ? 'Não consegui baixar o áudio do link'
+      : audioError instanceof ConversionError && audioError.code === 'AUDIO'
+        ? 'O link não forneceu um áudio utilizável'
+        : 'Não consegui preparar o áudio do link';
+    notices.push(`${reason}; mandei a mídia como figurinha sem som. ${footer}`);
+    log.info(`${actor} usou ${name}`, `${code} · ref ${ref}`);
+  } else if (linkedSound?.silent) {
+    notices.push('O áudio do link está mudo; mandei a mídia como figurinha sem som.');
+  } else if (linkedSound) {
+    const usedSeconds = linkedSound.durationMs / 1000;
+    if (usedSeconds >= MAX_SOUND_SECONDS - 0.05) {
+      const start = clip?.start ?? 0;
+      notices.push(`Usei ${usedSeconds.toFixed(1).replace('.', ',')} s do áudio do link${start ? ` a partir de ${formatTime(start)}` : ' desde o começo'} (limite de ${MAX_SOUND_SECONDS} s).`);
+    }
+  }
+
+  let plainResult: StickerResult | undefined;
+  let result: StickerResult;
+  if (media.kind === 'image') {
+    plainResult = await createStaticSticker(sourceInput, fit, meta);
+    result = plainResult;
+    if (linkedSound && !linkedSound.silent) {
+      const animated = addStickerMetadata(await stillToAnimated(plainResult.sticker, linkedSound.durationMs), meta);
+      const durationMs = inspectWebp(animated).durationMs;
+      result = {
+        ...plainResult, sticker: animated, animated: true, durationMs, hasAudio: true,
+        audio: linkedSound.audio, audioSilent: false,
+        soundOnly: animated.length > MAX_ANIMATED_BYTES || durationMs > MAX_SECONDS * 1000,
+      };
+    }
+  } else {
+    result = await createAnimatedSticker(sourceInput, {
+      fit, meta, soundLength: !!linkedSound && !linkedSound.silent,
+      loopVideo: !!linkedSound && !linkedSound.silent,
+      maxSeconds: linkedSound && !linkedSound.silent ? linkedSound.durationMs / 1000 : MAX_SECONDS,
+      onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
+    });
+    if ((!linkedSound || linkedSound.silent) && result.trimmed)
+      notices.push(`Sem som, a figurinha de vídeo fica limitada a ${MAX_SECONDS} segundos.`);
+    if (linkedSound && !linkedSound.silent) {
+      result = { ...result, hasAudio: true, audio: linkedSound.audio, audioSilent: false };
+    }
+  }
+  if (isExpired()) return;
+
+  const t1 = performance.now();
+  let withSound = false;
+  let soundIssue: string | undefined;
+  if (linkedSound && !linkedSound.silent) {
+    const uploadedAudio = uploadStickerAudio(socket, linkedSound.audio);
+    uploadedAudio.catch(() => {});
+    const sound = await trySoundSticker(message, { gif: false }, result, uploadedAudio, context, 'link', name);
+    withSound = sound.sent;
+    soundIssue = sound.issue;
+    if (sound.notice) notices.push(sound.notice);
+  }
+  if (!withSound) {
+    if (media.kind === 'video' && result.soundOnly) {
+      result = await createAnimatedSticker(sourceInput, {
+        fit, meta, maxSeconds: MAX_SECONDS,
+        onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
+      });
+      if (linkedSound && !linkedSound.silent)
+        notices.push(`Sem som, o vídeo fica limitado a ${MAX_SECONDS} segundos.`);
+    } else if (plainResult) {
+      result = plainResult;
+    }
+    await sendPlainSticker(message, result);
+  }
+  if (isExpired()) return;
+  const choppy = choppyNotice(result);
+  if (choppy) notices.push(choppy);
+  steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
+  void react(message, withSound ? '🔊' : '✅');
+  if (notices.length) await reply(message, notices.join('\n'));
+  stats.stickers++;
+  log.ok(`${actor} usou ${name}`, [
+    withSound ? 'com som do link' : `sem som${soundIssue ? ` (${soundIssue})` : ''}`,
+    seconds(performance.now() - started),
+    `link ${PLATFORM_NAME[link.platform]}`,
+    late ? 'respondido com atraso' : '',
+  ].filter(Boolean).join(' · '));
+  if (DEBUG && steps.length) log.detail(steps.join(' › '));
 }
 
 /** Faz uma figurinha (!som ou !fig). Erros viram uma resposta curta com código e referência. */
 async function handle(job: PendingJob): Promise<void> {
   const { command, text, message } = job;
-  if (command !== 'som' && command !== 'figurinha' && command !== 'video' && command !== 'foto' && command !== 'roubar') return;
+  if (command !== 'som' && command !== 'figurinha' && command !== 'video' && command !== 'foto'
+    && command !== 'imgSom' && command !== 'vidSom' && command !== 'roubar') return;
   const problem = requestProblem(command, text, message);
   if (problem) { if (!job.auto) await reply(message, problem); return; }
   if (command === 'video' || command === 'foto') { await handleExport(job, command); return; }
   if (command === 'roubar') { await handleSteal(job); return; }
+  const linkedAudio = command === 'imgSom' || command === 'vidSom';
   const media = findMedia(message);
-  const link = media ? undefined : findMessageLink(message);
+  const link = linkedAudio ? findLink(text) : media ? undefined : findMessageLink(message);
   const actor = await who(message);
   const name = job.auto ? 'auto-figurinha' : commandName(command);
   const meta = stickerMetaFor(message.key.remoteJid);
 
   // Trecho: "!som 0:42" / "!som 0:42-0:47"; sem isso, o tempo do link do YouTube (?t=42), se houver.
-  const parsedClip = parseClip(text) as Exclude<ReturnType<typeof parseClip>, { error: string }>;
+  const parsedClip = parseClip(text, commandName(command)) as Exclude<ReturnType<typeof parseClip>, { error: string }>;
   const linkStart = link?.platform === 'youtube' ? youtubeStart(link.url) : undefined;
   const clip = parsedClip ?? (linkStart ? { start: linkStart } : undefined);
   // Vídeo enviado com !som: inteiro, até 30 s. Link sem fim de trecho: 10 s. !fig: até 10 s. (Veja clipLength.)
-  const clipSeconds = clipLength(command, !!media, clip?.seconds);
+  const clipSeconds = linkedAudio
+    ? linkedAudioClipLength(command === 'vidSom' ? 'vidSom' : 'imgSom', clip?.seconds)
+    : clipLength(command === 'som' ? 'som' : 'figurinha', !!media, clip?.seconds);
 
   const started = performance.now();
   const delayMs = Date.now() - job.sentAt;
   const late = delayMs > LATE_MS;
   const steps: string[] = [];
   const context: ErrorContext = {
-    comando: `!${command}`,
-    origem: media ? (media.gif ? 'gif' : media.kind === 'image' ? 'foto' : 'vídeo') : `link ${link!.platform}`,
+    comando: commandName(command),
+    origem: linkedAudio ? `mídia + link ${link!.platform}`
+      : media ? (media.gif ? 'gif' : media.kind === 'image' ? 'foto' : 'vídeo') : `link ${link!.platform}`,
     tamanhoKB: media ? Math.round(media.fileLength / 1024) || undefined : undefined,
     conversa: isGroup(message.key.remoteJid) ? 'grupo' : 'privado',
     trecho: clip ? `${clip.start}s${clip.seconds ? `+${clip.seconds}s` : ''}` : undefined,
@@ -583,6 +747,15 @@ async function handle(job: PendingJob): Promise<void> {
 
   const work = async () => {
     const fit = parseFit(text);
+    const notices: string[] = late ? [LATE_TEXT] : [];
+    if (linkedAudio) {
+      await handleLinkedAudio({
+        job, media: media!, link: link!, clip, clipSeconds, actor, name, context, started, late,
+        isExpired: () => expired,
+      });
+      return;
+    }
+
     let input: Buffer;
     // Quanto do início já foi pulado na origem (o link baixou só o trecho).
     let startOffset = 0;
@@ -594,7 +767,6 @@ async function handle(job: PendingJob): Promise<void> {
       if (video.startApplied) startOffset = clip?.start ?? 0;
     }
     steps.push(`${media ? 'baixar' : `link ${PLATFORM_NAME[link!.platform]}`} ${Math.round(performance.now() - t0)}ms`);
-    const notices: string[] = late ? [LATE_TEXT] : [];
 
     if (media?.kind === 'image') {
       const result = await createStaticSticker(input, fit, meta);
@@ -931,7 +1103,7 @@ function logArrival(type: string, message: WAMessage): void {
   if (!content || (message.key.fromMe && !command)) return;
   const kinds = Object.keys(content).filter(k => k !== 'messageContextInfo').map(k => k.replace(/Message$/, '')).join(', ');
   const age = message.messageTimestamp ? Math.round(Date.now() / 1000 - Number(message.messageTimestamp)) : undefined;
-  log.debug(`chegou ${command ? `!${command}` : 'mensagem'} · ${kinds} · ${isGroup(message.key.remoteJid) ? 'grupo' : 'privado'}` +
+  log.debug(`chegou ${command ? commandName(command) : 'mensagem'} · ${kinds} · ${isGroup(message.key.remoteJid) ? 'grupo' : 'privado'}` +
     `${message.key.fromMe ? ' · do número do bot' : ''}${age !== undefined ? ` · há ${formatAge(Math.max(0, age))}` : ''}${type === 'append' ? ' · append' : ''}`);
 }
 
@@ -1019,7 +1191,8 @@ async function onMessage(message: WAMessage): Promise<void> {
 }
 
 const isMediaCommand = (command: Command): command is MediaCommand =>
-  command === 'som' || command === 'figurinha' || command === 'video' || command === 'foto' || command === 'roubar';
+command === 'som' || command === 'figurinha' || command === 'video' || command === 'foto'
+|| command === 'imgSom' || command === 'vidSom' || command === 'roubar';
 
 /**
  * Por que o bot fica calado com esta mensagem (para quem não cuida do bot), ou undefined se responde.
