@@ -3,7 +3,7 @@ import { DEFAULT_SECONDS, MAX_SECONDS, MAX_SOUND_SECONDS, type FitMode } from '.
 import { findLink, type FoundLink } from './link-download.js';
 import { stickerAudio } from './sound-sticker.js';
 
-export type Command = 'som' | 'figurinha' | 'video' | 'foto' | 'roubar' | 'ajuda' | 'atualizar' | 'erros'
+export type Command = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar' | 'ajuda' | 'atualizar' | 'erros'
   | GroupOwnerCommand | GroupAdminCommand;
 /** Só quem cuida do bot: entrar e sair de grupos, ver todos, conversas privadas. */
 export type GroupOwnerCommand = 'entrar' | 'sair' | 'grupos' | 'privado' | 'dono';
@@ -12,13 +12,14 @@ export type GroupAdminCommand = 'painel' | 'silenciar' | 'ativar' | 'soadm' | 'a
 export const GROUP_OWNER_COMMANDS: readonly Command[] = ['entrar', 'sair', 'grupos', 'privado', 'dono'];
 export const GROUP_ADMIN_COMMANDS: readonly Command[] = ['painel', 'silenciar', 'ativar', 'soadm', 'auto', 'pacote'];
 /** Comandos que fazem figurinha ou mexem numa (passam pela fila). */
-export type MediaCommand = 'som' | 'figurinha' | 'video' | 'foto' | 'roubar';
+export type MediaCommand = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar';
 
 const ALIASES: Record<string, Command> = {
   '!som': 'som', '!fs': 'som', '!figsom': 'som',
   '!fig': 'figurinha', '!figurinha': 'figurinha', '!f': 'figurinha', '!s': 'figurinha',
   '!video': 'video', '!vídeo': 'video', '!mp4': 'video', '!v': 'video',
   '!foto': 'foto', '!img': 'foto', '!imagem': 'foto', '!toimg': 'foto',
+  '!img+som': 'imgSom', '!vid+som': 'vidSom',
   '!roubar': 'roubar', '!renomear': 'roubar', '!take': 'roubar', '!rename': 'roubar', '!steal': 'roubar',
   '!ajuda': 'ajuda', '!help': 'ajuda', '!comandos': 'ajuda', '!menu': 'ajuda',
   '!dono': 'dono', '!owner': 'dono',
@@ -45,6 +46,7 @@ export const HELP_TEXT = [
   '',
   '🎬 `!som` → vídeo ou GIF vira figurinha *com som*',
   '🖼️ `!fig` → foto, vídeo ou GIF vira figurinha',
+  '🔗 `!img+som` / `!vid+som` → mídia respondida + áudio de um link',
   '🔁 `!video` · `!foto` → figurinha vira vídeo ou foto',
   '✏️ `!roubar Nome` → muda o nome de uma figurinha',
   '_Mande com a legenda, ou responda à mídia com o comando._',
@@ -92,6 +94,8 @@ const HELP_TOPICS: Record<string, string> = {
     '`!fig https://www.tiktok.com/...` → figurinha comum',
     '_Funciona com YouTube, TikTok, Instagram e X (Twitter). Também dá para responder a uma mensagem com o link._',
     '_De link, sem dizer o fim do trecho, saem 10 s. Link do YouTube com ?t= já começa no ponto certo._',
+    '',
+    '`!img+som <link>` ou `!vid+som <link>` → responda a uma foto ou vídeo; o link fornece o áudio (até 30 s).',
   ].join('\n'),
   trecho: [
     '✂️ *ESCOLHA O TRECHO*',
@@ -109,6 +113,12 @@ const HELP_TOPICS: Record<string, string> = {
     '`!foto` → foto',
     '_Fundo branco; para preto, use_ `!video preto` _ou_ `!foto preto`.',
   ].join('\n'),
+  imgsom: [
+    '🔗 *MÍDIA RESPONDIDA + ÁUDIO DO LINK*',
+    'Responda a uma foto com `!img+som <link>` ou a um vídeo com `!vid+som <link>`.',
+    'O link fornece o áudio; sem trecho, uso desde o começo, até 30 s.',
+    '_Para escolher: `!img+som 0:42-0:52 <link>`._',
+  ].join('\n'),
   limites: [
     '📏 *LIMITES*',
     '⏱️ com som até 30 s · sem som até 10 s · 📦 arquivo até 16 MB',
@@ -121,6 +131,7 @@ const HELP_TOPICS: Record<string, string> = {
 };
 const TOPIC_ALIASES: Record<string, string> = {
   links: 'link', youtube: 'link', tiktok: 'link', instagram: 'link', x: 'link', twitter: 'link',
+  vidsom: 'imgsom', 'imagem-som': 'imgsom', 'video-som': 'imgsom',
   tempo: 'trecho', corte: 'trecho', inteiro: 'trecho',
   vídeo: 'video', foto: 'video', mp4: 'video',
   limite: 'limites', reações: 'limites', reacoes: 'limites',
@@ -242,16 +253,16 @@ export function formatTime(seconds: number): string {
  * Lê o trecho pedido depois do comando: "0:42" (início) ou "0:42-0:47" (início e fim).
  * Ignora links e o "inteiro". Devolve uma mensagem de erro se o tempo estiver errado.
  */
-export function parseClip(text: string): Clip | { error: string } | undefined {
+export function parseClip(text: string, command = '!som'): Clip | { error: string } | undefined {
   const tokens = text.split(/\s+/).slice(1).filter(t => t && !/^https?:\/\//i.test(t) && !/^!?inteiro$/i.test(t));
   const timeLike = tokens.find(t => /^\d[\d:.,s]*(?:-\d[\d:.,s]*)?$/i.test(t));
   if (!timeLike) return undefined;
   const [from, to] = timeLike.split('-');
   const start = parseTime(from!);
-  if (start === undefined) return { error: `Não entendi o tempo "${timeLike}". Use assim: *!som 0:42* ou *!som 0:42-0:47*.` };
+  if (start === undefined) return { error: `Não entendi o tempo "${timeLike}". Use assim: *${command} 0:42* ou *${command} 0:42-0:47*.` };
   if (to === undefined) return { start };
   const end = parseTime(to);
-  if (end === undefined || end <= start) return { error: `O fim do trecho precisa vir depois do começo. Ex.: *!som 0:42-0:47*.` };
+  if (end === undefined || end <= start) return { error: `O fim do trecho precisa vir depois do começo. Ex.: *${command} 0:42-0:47*.` };
   return { start, seconds: end - start };
 }
 

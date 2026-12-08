@@ -51,6 +51,7 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 ## Recursos
 
 - 🔊 **Figurinha com som**: a partir de vídeo de celular, GIF ou vídeo mandado como documento.
+- 🖼️🔗 **Misture mídia e áudio**: responda a uma foto com `!img+som <link>` ou a um vídeo com `!vid+som <link>`; a mídia vira o visual e o link fornece o áudio.
 - 🔗 **Direto do link**: YouTube, TikTok, Instagram ou X (Twitter), sem baixar nada no celular.
 - ⏱️ **Trecho exato**: `!som 0:42` ou `!som 0:42-0:47`, até de vídeos de horas (só o pedaço é baixado). Link do YouTube com tempo (`?t=42`) já começa no ponto certo.
 - 🖱️ **Instalação de 1 clique** no Windows: instala o que falta e abre o QR no navegador.
@@ -75,6 +76,8 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 | `!som` (ou `!fs`) | Figurinha animada **com som**, do vídeo inteiro (até 30 s). Mande o vídeo com essa legenda ou responda a um vídeo com `!som`. |
 | `!som <link>` | O mesmo, a partir de um link de **YouTube, TikTok, Instagram ou X**. |
 | `!som 0:42 <link>` | Começa no **0:42** e usa 10 s. `!som 0:42-1:05` usa só esse pedaço, de **até 30 s**. Também vale com vídeo enviado. |
+| `!img+som <link>` | **Responda a uma foto**: ela vira o visual da figurinha, e o link fornece o áudio. |
+| `!vid+som <link>` | **Responda a um vídeo**: ele vira o visual da figurinha, e o link fornece o áudio. |
 | `!fig` (ou `!f`, `!s`) | Figurinha comum, sem som, de foto, vídeo, GIF ou link (aceita o trecho também). |
 | `!video` (ou `!mp4`, `!v`) | **Responda a uma figurinha** com `!video` e ela vira vídeo: com o som, se for figurinha com som (a animação repete até o som acabar); animada sem som vira GIF; de imagem vira vídeo parado de 5 s. |
 | `!foto` (ou `!img`) | Responda a uma figurinha com `!foto` e ela vira foto (da animada, o primeiro quadro). |
@@ -85,6 +88,8 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 | `!entrar`, `!grupos`, `!sair`, `!privado` | **Só para quem cuida do bot**: entrar num grupo pelo link, ver todos os grupos numerados e mexer em qualquer um (`!silenciar 3`, `!sair 3`), ligar ou desligar as conversas privadas. |
 
 - Formatos de tempo aceitos: `42`, `42s`, `0:42`, `1:02:03`. No YouTube, o link de "Compartilhar › Começar em" (`?t=42`) já define o início.
+- Nos comandos `!img+som` e `!vid+som`, envie o link na mesma mensagem em que usar o comando, respondendo à foto ou ao vídeo. Sem trecho, o áudio começa no início (ou no `?t=` do link do YouTube) e vai até 30 s ou até o fim do áudio, se for mais curto. Exemplo: `!img+som 0:42-0:52 https://youtube.com/watch?v=…`.
+- Se não conseguir baixar/preparar o áudio, o link não tiver áudio, estiver mudo ou o WhatsApp recusar a figurinha com som, o bot ainda manda a mídia respondida como figurinha sem som e explica o motivo.
 - Também dá para **responder** a uma mensagem que tenha o link ou o vídeo com o comando.
 - `!som inteiro` / `!fig inteiro`: mantém a imagem toda (bordas transparentes) em vez de cortar.
 - Reações do bot: 🕒 na fila · ⏳ processando · 🔊 saiu com som · ✅ saiu sem som · ❌ erro.
@@ -310,7 +315,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `TAMANHO`, `RESOLUCAO`, `TRECHO` | Arquivo grande demais, resolução acima de 4K, trecho fora do vídeo |
 | `ARQUIVO-ILEGIVEL`, `ARQUIVO-VAZIO`, `SEM-VIDEO`, `SEM-IMAGEM` | Arquivo corrompido ou sem a mídia esperada |
 | `LIMITE-1MB`, `LIMITE-500KB`, `LIMITE-100KB`, `ANIMACAO` | Não coube no limite do WhatsApp, ou o vídeo é parado demais |
-| `AUDIO`, `SOM-RECUSADO` | Não deu para extrair o áudio, ou o WhatsApp recusou a versão com som (a figurinha sai sem som) |
+| `AUDIO`, `SOM-RECUSADO` | Não deu para extrair o áudio do vídeo/link, ou o WhatsApp recusou a versão com som. Nos comandos `!img+som`/`!vid+som`, a mídia sai sem som como alternativa. |
 | `LINK-BAIXAR`, `LINK-FOTOS`, `LINK-INVALIDO` | Problema com o link (privado, removido, post só de fotos). No Instagram, quase sempre é o `yt-dlp` faltando ou velho (veja Solução de problemas) |
 | `LINK-BLOQUEADO` | O YouTube entregou o vídeo cortado e o `yt-dlp` não está instalado (veja Solução de problemas) |
 | `WA-DOWNLOAD` | Não conseguiu baixar a mídia do WhatsApp |
@@ -437,11 +442,16 @@ O bot faz figurinhas com som de até **30 segundos** e 1 MB. Nos nossos testes (
 **Como fazer figurinha com som no WhatsApp?**
 Rode este bot, mande um vídeo (ou um link do YouTube, TikTok, Instagram ou X) para o número dele com `!som` e use a figurinha que voltar: dá para reencaminhá-la para outras conversas.
 
+Para usar uma foto ou vídeo como visual e o áudio de outro link, responda à mídia com `!img+som <link>` ou `!vid+som <link>`.
+
 **O WhatsApp já não faz isso sozinho?**
 Está começando: desde novembro de 2026 o WhatsApp libera aos poucos, para algumas pessoas, a criação de figurinha com som a partir de um vídeo da galeria. O bot funciona para todo mundo agora e faz o que o app não faz: figurinha direto de link, escolha do trecho exato de vídeos longos e uso em grupo.
 
 **Como faço figurinha de um momento específico de um vídeo do YouTube?**
 Mande `!som 1:23 <link>` (começa em 1:23 e usa 10 s) ou `!som 1:23-1:45 <link>` (só esse pedaço, de até 30 s). Ou, no YouTube, use **Compartilhar › Começar em** e mande o link com `!som`. Só o trecho é baixado, então funciona até com vídeos de horas.
+
+**Como uso uma foto ou vídeo com o áudio de um link?**
+Responda à foto com `!img+som <link>` ou ao vídeo com `!vid+som <link>`. Para escolher o trecho de áudio, inclua o tempo: `!img+som 0:42-0:52 <link>`. Sem trecho, usa desde o início (ou desde o `?t=` do YouTube) por até 30 segundos. Se o áudio não puder ser usado, o bot manda a mídia sem som e informa o motivo.
 
 **Funciona em grupo?**
 Sim. Qualquer participante pode mandar `!som` com um vídeo ou respondendo a um vídeo do grupo (respeitando `ALLOWED_NUMBERS`, se configurado). Os adms do grupo podem calar o bot ali (`!silenciar`), deixar só os adms usarem (`!soadm on`) ou ligar a auto-figurinha (`!auto on`). Veja [Grupos e privado](#grupos-e-privado).

@@ -86,7 +86,7 @@ test('grupos: num grupo silenciado o bot cala para o dono também, a não ser qu
   assert.equal(settings.ownerInSilenced, false, 'padrão: silenciado é calado para todos');
   assert.equal(settings.silencesOwner(GROUP, 'som'), false, 'grupo ativo: atende');
   settings.update(GROUP, { state: 'silenciado' });
-  for (const command of ['som', 'figurinha', 'video', 'foto', 'roubar', 'ajuda']) assert.equal(settings.silencesOwner(GROUP, command), true, command);
+  for (const command of ['som', 'figurinha', 'video', 'foto', 'imgSom', 'vidSom', 'roubar', 'ajuda']) assert.equal(settings.silencesOwner(GROUP, command), true, command);
   for (const command of ['ativar', 'painel', 'silenciar', 'grupos', 'dono', 'atualizar', 'erros']) assert.equal(settings.silencesOwner(GROUP, command), false, `${command} continua, para religar`);
   assert.equal(settings.silencesOwner('5562911112222@s.whatsapp.net', 'som'), false, 'o privado não é afetado');
   settings.ownerInSilenced = true;
@@ -180,6 +180,7 @@ test('menu curto: cada um vê o que pode usar; tópicos trazem os detalhes', () 
   assert.ok(helpText('!ajuda trecho', { owner: false, groupAdmin: false }).includes('0:42-1:05'));
   assert.ok(helpText('!ajuda inteiro', { owner: false, groupAdmin: false }).includes('inteiro'));
   assert.ok(helpText('!ajuda link', { owner: false, groupAdmin: false }).includes('TikTok'));
+  assert.ok(helpText('!ajuda imgsom', { owner: false, groupAdmin: false }).includes('!vid+som'));
   assert.ok(helpText('!ajuda renomear', { owner: false, groupAdmin: false }).includes('!roubar'));
   assert.equal(helpText('!ajuda dono', { owner: false, groupAdmin: false }), user, 'comandos do dono só para o dono');
   assert.ok(helpText('!ajuda dono', { owner: true, groupAdmin: false }).includes('!entrar'));

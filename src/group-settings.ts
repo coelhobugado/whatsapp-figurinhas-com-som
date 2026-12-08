@@ -74,7 +74,7 @@ export function commandScope(options: { inGroup: boolean; owner: boolean; comman
 }
 
 /** O que fica calado para o dono num grupo silenciado: o resto (!ativar, !painel, comandos do dono) continua, para ele religar. */
-const OWNER_QUIET_COMMANDS = new Set(['som', 'figurinha', 'video', 'foto', 'roubar', 'ajuda']);
+const OWNER_QUIET_COMMANDS = new Set(['som', 'figurinha', 'video', 'foto', 'imgSom', 'vidSom', 'roubar', 'ajuda']);
 
 /** "responde"/"on" → true; "calado"/"off" → false (para "!grupos dono ..." e OWNER_IN_SILENCED_GROUPS). */
 export function parseOwnerInSilenced(value: string | undefined): boolean | undefined {
