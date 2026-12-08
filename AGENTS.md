@@ -78,10 +78,12 @@ atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou 
 |---|---|---|
 | `!som` | `!fs`, `!figsom` | Figurinha animada **com som** (vídeo, GIF, vídeo como documento, ou link) |
 | `!fig` | `!figurinha`, `!f`, `!s` | Figurinha comum, sem som (foto, vídeo, GIF, ou link) |
+| `!img+som` | — | Respondendo a uma foto: usa a foto como visual e o áudio do link (até 30 s por padrão) |
+| `!vid+som` | — | Respondendo a um vídeo: usa o vídeo como visual e o áudio do link (10 s por padrão; intervalo escolhido até 30 s) |
 | `!video` | `!vídeo`, `!mp4`, `!v` | **Respondendo a uma figurinha**: vira MP4 (com o som se for figurinha com som; animada sem som vira GIF; de imagem, vídeo parado de 5 s). `preto` muda o fundo |
 | `!foto` | `!img`, `!imagem`, `!toimg` | Respondendo a uma figurinha: vira foto JPEG (primeiro quadro). `preto` muda o fundo |
 | `!roubar` | `!renomear`, `!take`, `!rename`, `!steal` | Respondendo a uma figurinha: `!roubar Pacote \| Autor` devolve a mesma figurinha com outro nome (mantém emojis e som). Sem figurinha citada ou sem nome, responde `STEAL_HELP` explicando como se faz (`parseStealArgs` em `src/commands.ts`, `handleSteal` em `src/bot.ts`) |
-| `!ajuda` | `!menu`, `!help`, `!comandos` | Menu curto (`helpText` em `src/commands.ts`): uma linha a mais para adms (`!painel`) e para o dono (`!dono`). Tópicos: `!ajuda link/trecho/video/limites/roubar/painel/dono`. Comando quase certo (`!fgi`) recebe "Quis dizer !fig?" (`suggestCommand`) |
+| `!ajuda` | `!menu`, `!help`, `!comandos` | Menu curto (`helpText` em `src/commands.ts`): uma linha a mais para adms (`!painel`) e para o dono (`!dono`). Tópicos: `!ajuda link/imgsom/trecho/video/limites/roubar/painel/dono`. Comando quase certo (`!fgi`) recebe "Quis dizer !fig?" (`suggestCommand`) |
 | `!dono` | `!owner` | **Só dono**: painel numa enquete (`sendOwnerHub`) com conexão, fila, grupos, privado e atalhos |
 | `!atualizar` | `!update` | **Só dono** (número do bot ou `ADMIN_NUMBERS`): atualiza agora; `off`/`on` desliga/liga a automática |
 | `!erros` | `!erro`, `!logs` | **Só dono**: últimos erros; `!erros <ref>` mostra o detalhe técnico de um |

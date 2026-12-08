@@ -95,7 +95,8 @@ const HELP_TOPICS: Record<string, string> = {
     '_Funciona com YouTube, TikTok, Instagram e X (Twitter). Também dá para responder a uma mensagem com o link._',
     '_De link, sem dizer o fim do trecho, saem 10 s. Link do YouTube com ?t= já começa no ponto certo._',
     '',
-    '`!img+som <link>` ou `!vid+som <link>` → responda a uma foto ou vídeo; o link fornece o áudio (até 30 s).',
+    '`!img+som <link>` ou `!vid+som <link>` → responda a uma foto ou vídeo; o link fornece o áudio.',
+    '_Sem trecho, `!vid+som` usa 10 s e `!img+som` até 30 s. Com intervalo escolhido, ambos usam até 30 s._',
   ].join('\n'),
   trecho: [
     '✂️ *ESCOLHA O TRECHO*',
@@ -116,7 +117,8 @@ const HELP_TOPICS: Record<string, string> = {
   imgsom: [
     '🔗 *MÍDIA RESPONDIDA + ÁUDIO DO LINK*',
     'Responda a uma foto com `!img+som <link>` ou a um vídeo com `!vid+som <link>`.',
-    'O link fornece o áudio; sem trecho, uso desde o começo, até 30 s.',
+    'Sem trecho, o vídeo usa 10 s e a foto até 30 s, desde o começo (ou do `?t=` do YouTube).',
+    'Com intervalo escolhido, ambos usam até 30 s.',
     '_Para escolher: `!img+som 0:42-0:52 <link>`._',
   ].join('\n'),
   limites: [
@@ -211,6 +213,11 @@ export function parseOnOff(arg: string | undefined): boolean | undefined {
 export function clipLength(command: 'som' | 'figurinha', uploaded: boolean, asked?: number): number {
   if (command !== 'som') return Math.min(MAX_SECONDS, asked ?? DEFAULT_SECONDS);
   return Math.min(MAX_SOUND_SECONDS, asked ?? (uploaded ? MAX_SOUND_SECONDS : DEFAULT_SECONDS));
+}
+
+/** Duração do áudio de link usado com a mídia respondida. Vídeo sem trecho: 10 s; foto: até 30 s. */
+export function linkedAudioClipLength(command: 'imgSom' | 'vidSom', asked?: number): number {
+  return Math.min(MAX_SOUND_SECONDS, asked ?? (command === 'vidSom' ? DEFAULT_SECONDS : MAX_SOUND_SECONDS));
 }
 
 /** Abaixo disso (quadros por segundo) a animação parece travada. */

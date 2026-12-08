@@ -11,6 +11,7 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import {
   ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, choppyNotice, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
+  linkedAudioClipLength,
   GROUP_ADMIN_COMMANDS, GROUP_OWNER_COMMANDS, helpText, messageText, parseClip, parseCommand, parseFit, parseOnOff,
   parseStealArgs, parseUpdateAction, phoneVariants, STEAL_HELP, suggestCommand,
   type Command, type GroupAdminCommand, type GroupOwnerCommand, type MediaCommand, type StickerSource, type UpdateAction,
@@ -561,6 +562,146 @@ function requestProblem(command: MediaCommand, text: string, message: WAMessage)
   return undefined;
 }
 
+type LinkedAudioOptions = {
+  job: PendingJob;
+  media: NonNullable<ReturnType<typeof findMedia>>;
+  link: FoundLink;
+  clip: { start: number; seconds?: number } | undefined;
+  clipSeconds: number;
+  actor: string;
+  name: string;
+  context: ErrorContext;
+  started: number;
+  late: boolean;
+  isExpired: () => boolean;
+};
+
+/** Cria uma figurinha usando a mídia respondida como visual e um link como áudio. */
+async function handleLinkedAudio({
+  job, media, link, clip, clipSeconds, actor, name, context, started, late, isExpired,
+}: LinkedAudioOptions): Promise<void> {
+  const { message } = job;
+  const meta = stickerMetaFor(message.key.remoteJid);
+  const fit = parseFit(job.text);
+  const steps: string[] = [];
+  const notices: string[] = late ? [LATE_TEXT] : [];
+  const sourceInput = await download(media.message);
+  steps.push(`baixar mídia ${Math.round(performance.now() - started)}ms`);
+  const linkStarted = performance.now();
+  let linkedVideo: Awaited<ReturnType<typeof linkDownload>> | undefined;
+  let audioError: unknown;
+  try {
+    linkedVideo = await linkDownload(link, MAX_INPUT_BYTES, { start: clip?.start ?? 0, seconds: clipSeconds });
+  } catch (error) {
+    if (!(error instanceof LinkError)
+      && (!(error instanceof ConversionError) || error.code !== 'TAMANHO')) throw error;
+    audioError = error;
+  }
+  steps.push(`link ${PLATFORM_NAME[link.platform]} ${Math.round(performance.now() - linkStarted)}ms`);
+  if (isExpired()) return;
+
+  let linkedSound: Awaited<ReturnType<typeof normalizeStickerAudio>> | undefined;
+  if (linkedVideo) {
+    try {
+      linkedSound = await normalizeStickerAudio(linkedVideo.buffer, {
+        startSeconds: linkedVideo.startApplied ? 0 : clip?.start ?? 0,
+        maxSeconds: clipSeconds,
+      });
+    } catch (error) {
+      if (!(error instanceof ToolError)
+        && (!(error instanceof ConversionError) || error.code === 'TRECHO' || error.code === 'TAMANHO')) throw error;
+      audioError = error;
+    }
+  }
+  if (isExpired()) return;
+  if (audioError) {
+    const { footer, code, ref } = reportError(audioError, `${name} (áudio do link)`, { context, silent: true });
+    const reason = audioError instanceof LinkError
+      ? 'Não consegui baixar o áudio do link'
+      : audioError instanceof ConversionError && audioError.code === 'AUDIO'
+        ? 'O link não forneceu um áudio utilizável'
+        : 'Não consegui preparar o áudio do link';
+    notices.push(`${reason}; mandei a mídia como figurinha sem som. ${footer}`);
+    log.info(`${actor} usou ${name}`, `${code} · ref ${ref}`);
+  } else if (linkedSound?.silent) {
+    notices.push('O áudio do link está mudo; mandei a mídia como figurinha sem som.');
+  } else if (linkedSound) {
+    const usedSeconds = linkedSound.durationMs / 1000;
+    if (usedSeconds >= MAX_SOUND_SECONDS - 0.05) {
+      const start = clip?.start ?? 0;
+      notices.push(`Usei ${usedSeconds.toFixed(1).replace('.', ',')} s do áudio do link${start ? ` a partir de ${formatTime(start)}` : ' desde o começo'} (limite de ${MAX_SOUND_SECONDS} s).`);
+    }
+  }
+
+  let plainResult: StickerResult | undefined;
+  let result: StickerResult;
+  if (media.kind === 'image') {
+    plainResult = await createStaticSticker(sourceInput, fit, meta);
+    result = plainResult;
+    if (linkedSound && !linkedSound.silent) {
+      const animated = addStickerMetadata(await stillToAnimated(plainResult.sticker, linkedSound.durationMs), meta);
+      const durationMs = inspectWebp(animated).durationMs;
+      result = {
+        ...plainResult, sticker: animated, animated: true, durationMs, hasAudio: true,
+        audio: linkedSound.audio, audioSilent: false,
+        soundOnly: animated.length > MAX_ANIMATED_BYTES || durationMs > MAX_SECONDS * 1000,
+      };
+    }
+  } else {
+    result = await createAnimatedSticker(sourceInput, {
+      fit, meta, soundLength: !!linkedSound && !linkedSound.silent,
+      loopVideo: !!linkedSound && !linkedSound.silent,
+      maxSeconds: linkedSound && !linkedSound.silent ? linkedSound.durationMs / 1000 : MAX_SECONDS,
+      onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
+    });
+    if ((!linkedSound || linkedSound.silent) && result.trimmed)
+      notices.push(`Sem som, a figurinha de vídeo fica limitada a ${MAX_SECONDS} segundos.`);
+    if (linkedSound && !linkedSound.silent) {
+      result = { ...result, hasAudio: true, audio: linkedSound.audio, audioSilent: false };
+    }
+  }
+  if (isExpired()) return;
+
+  const t1 = performance.now();
+  let withSound = false;
+  let soundIssue: string | undefined;
+  if (linkedSound && !linkedSound.silent) {
+    const uploadedAudio = uploadStickerAudio(socket, linkedSound.audio);
+    uploadedAudio.catch(() => {});
+    const sound = await trySoundSticker(message, { gif: false }, result, uploadedAudio, context, 'link', name);
+    withSound = sound.sent;
+    soundIssue = sound.issue;
+    if (sound.notice) notices.push(sound.notice);
+  }
+  if (!withSound) {
+    if (media.kind === 'video' && result.soundOnly) {
+      result = await createAnimatedSticker(sourceInput, {
+        fit, meta, maxSeconds: MAX_SECONDS,
+        onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
+      });
+      if (linkedSound && !linkedSound.silent)
+        notices.push(`Sem som, o vídeo fica limitado a ${MAX_SECONDS} segundos.`);
+    } else if (plainResult) {
+      result = plainResult;
+    }
+    await sendPlainSticker(message, result);
+  }
+  if (isExpired()) return;
+  const choppy = choppyNotice(result);
+  if (choppy) notices.push(choppy);
+  steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
+  void react(message, withSound ? '🔊' : '✅');
+  if (notices.length) await reply(message, notices.join('\n'));
+  stats.stickers++;
+  log.ok(`${actor} usou ${name}`, [
+    withSound ? 'com som do link' : `sem som${soundIssue ? ` (${soundIssue})` : ''}`,
+    seconds(performance.now() - started),
+    `link ${PLATFORM_NAME[link.platform]}`,
+    late ? 'respondido com atraso' : '',
+  ].filter(Boolean).join(' · '));
+  if (DEBUG && steps.length) log.detail(steps.join(' › '));
+}
+
 /** Faz uma figurinha (!som ou !fig). Erros viram uma resposta curta com código e referência. */
 async function handle(job: PendingJob): Promise<void> {
   const { command, text, message } = job;
@@ -583,7 +724,7 @@ async function handle(job: PendingJob): Promise<void> {
   const clip = parsedClip ?? (linkStart ? { start: linkStart } : undefined);
   // Vídeo enviado com !som: inteiro, até 30 s. Link sem fim de trecho: 10 s. !fig: até 10 s. (Veja clipLength.)
   const clipSeconds = linkedAudio
-    ? Math.min(MAX_SOUND_SECONDS, clip?.seconds ?? MAX_SOUND_SECONDS)
+    ? linkedAudioClipLength(command === 'vidSom' ? 'vidSom' : 'imgSom', clip?.seconds)
     : clipLength(command === 'som' ? 'som' : 'figurinha', !!media, clip?.seconds);
 
   const started = performance.now();
@@ -608,119 +749,10 @@ async function handle(job: PendingJob): Promise<void> {
     const fit = parseFit(text);
     const notices: string[] = late ? [LATE_TEXT] : [];
     if (linkedAudio) {
-      const source = media!;
-      const sourceInput = await download(source.message);
-      steps.push(`baixar mídia ${Math.round(performance.now() - started)}ms`);
-      const linkStarted = performance.now();
-      let linkedVideo: Awaited<ReturnType<typeof linkDownload>> | undefined;
-      let audioError: unknown;
-      try {
-        linkedVideo = await linkDownload(link!, MAX_INPUT_BYTES, { start: clip?.start ?? 0, seconds: clipSeconds });
-      } catch (error) {
-        if (!(error instanceof LinkError)
-          && (!(error instanceof ConversionError) || error.code !== 'TAMANHO')) throw error;
-        audioError = error;
-      }
-      steps.push(`link ${PLATFORM_NAME[link!.platform]} ${Math.round(performance.now() - linkStarted)}ms`);
-      if (expired) return;
-
-      let linkedSound: Awaited<ReturnType<typeof normalizeStickerAudio>> | undefined;
-      if (linkedVideo) {
-        try {
-          linkedSound = await normalizeStickerAudio(linkedVideo.buffer, {
-            startSeconds: linkedVideo.startApplied ? 0 : clip?.start ?? 0,
-            maxSeconds: clipSeconds,
-          });
-        } catch (error) {
-          if (!(error instanceof ToolError)
-            && (!(error instanceof ConversionError) || error.code === 'TRECHO' || error.code === 'TAMANHO')) throw error;
-          audioError = error;
-        }
-      }
-      if (expired) return;
-      if (audioError) {
-        const { footer, code, ref } = reportError(audioError, `${name} (áudio do link)`, { context, silent: true });
-        const reason = audioError instanceof LinkError
-          ? 'Não consegui baixar o áudio do link'
-          : audioError instanceof ConversionError && audioError.code === 'AUDIO'
-            ? 'O link não forneceu um áudio utilizável'
-            : 'Não consegui preparar o áudio do link';
-        notices.push(`${reason}; mandei a mídia como figurinha sem som. ${footer}`);
-        log.info(`${actor} usou ${name}`, `${code} · ref ${ref}`);
-      } else if (linkedSound?.silent) {
-        notices.push('O áudio do link está mudo; mandei a mídia como figurinha sem som.');
-      } else {
-        const usedSeconds = (linkedSound?.durationMs ?? 0) / 1000;
-        const start = clip?.start ?? 0;
-        notices.push(`Usei ${usedSeconds.toFixed(1)} s do áudio do link${start ? ` a partir de ${formatTime(start)}` : ' desde o começo'}` +
-          `${usedSeconds >= MAX_SOUND_SECONDS - 0.05 ? ` (limite de ${MAX_SOUND_SECONDS} s)` : ''}.`);
-      }
-
-      let plainResult: StickerResult | undefined;
-      let result: StickerResult;
-      if (source.kind === 'image') {
-        plainResult = await createStaticSticker(sourceInput, fit, meta);
-        result = plainResult;
-        if (linkedSound && !linkedSound.silent) {
-          const animated = addStickerMetadata(await stillToAnimated(plainResult.sticker, linkedSound.durationMs), meta);
-          const durationMs = inspectWebp(animated).durationMs;
-          result = {
-            ...plainResult, sticker: animated, animated: true, durationMs, hasAudio: true,
-            audio: linkedSound.audio, audioSilent: false,
-            soundOnly: animated.length > MAX_ANIMATED_BYTES || durationMs > MAX_SECONDS * 1000,
-          };
-        }
-      } else {
-        result = await createAnimatedSticker(sourceInput, {
-          fit, meta, soundLength: !!linkedSound && !linkedSound.silent,
-          loopVideo: !!linkedSound && !linkedSound.silent,
-          maxSeconds: linkedSound && !linkedSound.silent ? linkedSound.durationMs / 1000 : MAX_SECONDS,
-          onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
-        });
-        if ((!linkedSound || linkedSound.silent) && result.trimmed)
-          notices.push(`Sem som, a figurinha de vídeo fica limitada a ${MAX_SECONDS} segundos.`);
-        if (linkedSound && !linkedSound.silent) {
-          result = { ...result, hasAudio: true, audio: linkedSound.audio, audioSilent: false };
-        }
-      }
-      if (expired) return;
-
-      const t1 = performance.now();
-      let withSound = false;
-      let soundIssue: string | undefined;
-      if (linkedSound && !linkedSound.silent) {
-        const uploadedAudio = uploadStickerAudio(socket, linkedSound.audio);
-        uploadedAudio.catch(() => {});
-        const sound = await trySoundSticker(message, { gif: false }, result, uploadedAudio, context, 'link', name);
-        withSound = sound.sent;
-        soundIssue = sound.issue;
-        if (sound.notice) notices.push(sound.notice);
-      }
-      if (!withSound) {
-        if (source.kind === 'video' && result.soundOnly) {
-          result = await createAnimatedSticker(sourceInput, {
-            fit, meta, maxSeconds: MAX_SECONDS,
-            onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
-          });
-          if (linkedSound && !linkedSound.silent)
-            notices.push(`Sem som, o vídeo fica limitado a ${MAX_SECONDS} segundos.`);
-        } else if (plainResult) {
-          result = plainResult;
-        }
-        await sendPlainSticker(message, result);
-      }
-      if (expired) return;
-      steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
-      void react(message, withSound ? '🔊' : '✅');
-      if (notices.length) await reply(message, notices.join('\n'));
-      stats.stickers++;
-      log.ok(`${actor} usou ${name}`, [
-        withSound ? 'com som do link' : `sem som${soundIssue ? ` (${soundIssue})` : ''}`,
-        seconds(performance.now() - started),
-        `link ${PLATFORM_NAME[link!.platform]}`,
-        late ? 'respondido com atraso' : '',
-      ].filter(Boolean).join(' · '));
-      if (DEBUG && steps.length) log.detail(steps.join(' › '));
+      await handleLinkedAudio({
+        job, media: media!, link: link!, clip, clipSeconds, actor, name, context, started, late,
+        isExpired: () => expired,
+      });
       return;
     }
 

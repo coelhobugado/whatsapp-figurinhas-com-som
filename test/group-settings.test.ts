@@ -180,7 +180,9 @@ test('menu curto: cada um vê o que pode usar; tópicos trazem os detalhes', () 
   assert.ok(helpText('!ajuda trecho', { owner: false, groupAdmin: false }).includes('0:42-1:05'));
   assert.ok(helpText('!ajuda inteiro', { owner: false, groupAdmin: false }).includes('inteiro'));
   assert.ok(helpText('!ajuda link', { owner: false, groupAdmin: false }).includes('TikTok'));
+  assert.ok(helpText('!ajuda link', { owner: false, groupAdmin: false }).includes('`!vid+som` usa 10 s'));
   assert.ok(helpText('!ajuda imgsom', { owner: false, groupAdmin: false }).includes('!vid+som'));
+  assert.ok(helpText('!ajuda imgsom', { owner: false, groupAdmin: false }).includes('vídeo usa 10 s'));
   assert.ok(helpText('!ajuda renomear', { owner: false, groupAdmin: false }).includes('!roubar'));
   assert.equal(helpText('!ajuda dono', { owner: false, groupAdmin: false }), user, 'comandos do dono só para o dono');
   assert.ok(helpText('!ajuda dono', { owner: true, groupAdmin: false }).includes('!entrar'));

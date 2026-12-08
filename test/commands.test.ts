@@ -110,6 +110,15 @@ test('duração do pedido: vídeo enviado sai inteiro (até 30 s), link sai com 
   assert.equal(clipLength('figurinha', false, 25), 10);
 });
 
+test('duração de !vid+som e !img+som: padrão diferente, trecho explícito até 30 s', async () => {
+  const { linkedAudioClipLength } = await import('../src/commands.js');
+  assert.equal(linkedAudioClipLength('vidSom'), 10);
+  assert.equal(linkedAudioClipLength('vidSom', 23), 23);
+  assert.equal(linkedAudioClipLength('vidSom', 90), 30);
+  assert.equal(linkedAudioClipLength('imgSom'), 30);
+  assert.equal(linkedAudioClipLength('imgSom', 12), 12);
+});
+
 test('dica de trecho menor quando a figurinha longa sai travada', async () => {
   const { choppyNotice } = await import('../src/commands.js');
   // 30 s de vídeo de 30 fps que precisou descer para 5 quadros/s: avisa, sugerindo 10 s a partir do mesmo início.
