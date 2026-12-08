@@ -8,7 +8,7 @@
 import { DEFAULT_CONNECTION_CONFIG, fetchLatestWaWebVersion, type WAVersion } from '@whiskeysockets/baileys';
 
 /** Versão conhecida mais recente, para quando não der para perguntar ao WhatsApp. Atualize a cada lançamento. */
-export const FALLBACK_WA_VERSION: WAVersion = [2, 3000, 1057705019];
+export const FALLBACK_WA_VERSION: WAVersion = [2, 3000, 1057943685];
 /** Quanto tempo a versão perguntada vale antes de perguntar de novo (numa reconexão). */
 const CACHE_MS = 6 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
