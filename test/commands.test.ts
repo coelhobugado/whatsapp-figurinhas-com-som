@@ -127,6 +127,8 @@ test('dica de trecho menor quando a figurinha longa sai travada', async () => {
   assert.match(aviso ?? '', /!som 0:00-0:10/);
   assert.match(choppyNotice({ fps: 6, sourceFps: 15, startSeconds: 12, clipSeconds: 20 }, 30) ?? '', /!som 0:42-0:52/);
   // Fluida o bastante, trecho já curto, ou o vídeo já tinha poucos quadros: não avisa.
+  assert.match(choppyNotice({ fps: 5, sourceFps: 15, startSeconds: 0, clipSeconds: 30 }, 42, '!vid+som', '<link>') ?? '',
+    /\*!vid\+som 0:42-0:52 <link>\*/, '!vid+som sugere o trecho do áudio, com o link');
   assert.equal(choppyNotice({ fps: 10, sourceFps: 15, clipSeconds: 30 }), undefined);
   assert.equal(choppyNotice({ fps: 5, sourceFps: 15, clipSeconds: 10 }), undefined);
   assert.equal(choppyNotice({ fps: 5, sourceFps: 5, clipSeconds: 30 }), undefined);

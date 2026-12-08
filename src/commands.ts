@@ -46,7 +46,6 @@ export const HELP_TEXT = [
   '',
   '🎬 `!som` → vídeo ou GIF vira figurinha *com som*',
   '🖼️ `!fig` → foto, vídeo ou GIF vira figurinha',
-  '🔗 `!img+som` / `!vid+som` → mídia respondida + áudio de um link',
   '🔁 `!video` · `!foto` → figurinha vira vídeo ou foto',
   '✏️ `!roubar Nome` → muda o nome de uma figurinha',
   '_Mande com a legenda, ou responda à mídia com o comando._',
@@ -229,12 +228,13 @@ export const CHOPPY_FPS = 6;
  */
 export function choppyNotice(
   result: { fps?: number; sourceFps?: number; startSeconds?: number; clipSeconds?: number }, startOffset = 0,
+  command = '!som', after = '',
 ): string | undefined {
   const { fps, sourceFps, clipSeconds } = result;
   if (!fps || !clipSeconds || fps > CHOPPY_FPS || (sourceFps ?? Infinity) <= fps || clipSeconds <= DEFAULT_SECONDS + 0.5) return undefined;
   const start = startOffset + (result.startSeconds ?? 0);
   return `Ficou meio travada (${fps} quadros por segundo) porque é longa: para caber no limite do WhatsApp, tirei quadros. ` +
-    `Para ficar mais fluida, use um trecho menor, por exemplo *!som ${formatTime(start)}-${formatTime(start + DEFAULT_SECONDS)}*.`;
+    `Para ficar mais fluida, use um trecho menor, por exemplo *${command} ${formatTime(start)}-${formatTime(start + DEFAULT_SECONDS)}${after ? ` ${after}` : ''}*.`;
 }
 
 /** Trecho escolhido do vídeo, em segundos. */

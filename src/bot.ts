@@ -687,7 +687,8 @@ async function handleLinkedAudio({
     await sendPlainSticker(message, result);
   }
   if (isExpired()) return;
-  const choppy = choppyNotice(result);
+  // No !vid+som o trecho é do áudio do link (o vídeo repete), então a dica sugere o trecho do áudio, com o link.
+  const choppy = choppyNotice(result, clip?.start ?? 0, name, '<link>');
   if (choppy) notices.push(choppy);
   steps.push(`enviar ${Math.round(performance.now() - t1)}ms`);
   void react(message, withSound ? '🔊' : '✅');

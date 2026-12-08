@@ -175,6 +175,7 @@ test('menu curto: cada um vê o que pode usar; tópicos trazem os detalhes', () 
   const owner = helpText('!ajuda', { owner: true, groupAdmin: false });
   assert.ok(user.split('\n').length <= 12, `menu curto (${user.split('\n').length} linhas)`);
   assert.ok(!user.includes('!painel') && !user.includes('!dono'));
+  assert.ok(!user.includes('!img+som'), '!img+som e !vid+som ficam em !ajuda link, não no menu curto');
   assert.ok(admin.includes('!painel') && !admin.includes('!dono'));
   assert.ok(owner.includes('!painel') && owner.includes('!dono'));
   assert.ok(helpText('!ajuda trecho', { owner: false, groupAdmin: false }).includes('0:42-1:05'));
