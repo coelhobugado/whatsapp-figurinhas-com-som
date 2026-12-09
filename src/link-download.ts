@@ -21,7 +21,7 @@ export type LinkClip = { start: number; seconds: number };
 
 const PATTERNS: [Platform, RegExp][] = [
   ['tiktok', /https?:\/\/(?:[a-z0-9-]+\.)?tiktok\.com\/[^\s]+/i],
-  ['instagram', /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am)\/(?:[^\s/]+\/)?(?:reels?|p|tv)\/[^\s]+/i],
+  ['instagram', /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am)\/(?:[^\s/]+\/)?(?:reels?|p|tv|share)\/[^\s]+/i],
   ['youtube', /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[^\s]+/i],
   ['x', /https?:\/\/(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com\/(?:\w+|i(?:\/web)?)\/status(?:es)?\/\d+[^\s]*/i],
 ];

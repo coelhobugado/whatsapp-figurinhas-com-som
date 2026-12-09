@@ -8,6 +8,10 @@ test('acha links de TikTok, Instagram e YouTube no meio do texto', () => {
   assert.deepEqual(findLink('olha https://www.tiktok.com/@user/video/123?lang=pt.'), { url: 'https://www.tiktok.com/@user/video/123?lang=pt', platform: 'tiktok' });
   assert.equal(findLink('!fig https://www.instagram.com/reel/ABC_def-1/?igsh=x')?.platform, 'instagram');
   assert.equal(findLink('https://instagram.com/p/ABC/')?.platform, 'instagram');
+  // "Copiar link" do Instagram gera /share/<código>, que redireciona para o Reel (o yt-dlp segue sozinho).
+  assert.deepEqual(findLink('!som https://www.instagram.com/share/BBkKyGemBh'),
+    { url: 'https://www.instagram.com/share/BBkKyGemBh', platform: 'instagram' });
+  assert.equal(findLink('https://www.instagram.com/share/reel/BBkKyGemBh/')?.platform, 'instagram');
   assert.equal(findLink('https://youtu.be/jNQXAC9IVRw?si=a')?.platform, 'youtube');
   assert.equal(findLink('https://www.youtube.com/shorts/jNQXAC9IVRw')?.platform, 'youtube');
   assert.equal(findLink('https://m.youtube.com/watch?v=jNQXAC9IVRw&t=3')?.platform, 'youtube');
