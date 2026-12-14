@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  checkCaller, InboxError, loadOrCreateToken, parseInboxBody, samePage, sameToken, startLocalInbox, type InboxFile, type InboxSticker,
+  checkCaller, inboxAuthorized, InboxError, loadOrCreateToken, parseInboxBody, samePage, sameToken, startLocalInbox, validLanCidr, type InboxFile, type InboxSticker,
 } from '../src/local-inbox.js';
 import { normalizeStickerAudio, stillToAnimated } from '../src/convert.js';
 import { inspectWebp } from '../src/webp.js';
@@ -47,6 +48,54 @@ test('entrada local: só extensões e programas deste computador, pelo nome loca
   assert.ok(!samePage({}, 3998), 'programa sem cabeçalhos precisa da senha');
   assert.equal(checkCaller({ host: 'evil.com:3998' }, 3998), 'host', 'DNS rebinding');
   assert.equal(checkCaller({ host: '127.0.0.1:4000' }, 3998), 'host');
+});
+
+test('entrada local: modo Wi-Fi aceita só a faixa configurada e a própria página', () => {
+  const lan = '192.168.0.0/24';
+  const page = { host: '192.168.0.42:3998', origin: 'http://192.168.0.42:3998' };
+  assert.equal(checkCaller(page, 3998, lan, '192.168.0.20'), undefined);
+  assert.ok(samePage(page, 3998, lan));
+  assert.equal(checkCaller(page, 3998, lan, '192.168.1.20'), 'rede');
+  assert.equal(checkCaller({ ...page, origin: 'https://site-qualquer.com' }, 3998, lan, '192.168.0.20'), 'origem');
+  assert.equal(checkCaller({ host: 'site-qualquer.com:3998' }, 3998, lan, '192.168.0.20'), 'host');
+  assert.equal(checkCaller({ host: '192.168.1.83:3998' }, 3998, lan, '192.168.0.20'), 'host');
+  assert.equal(checkCaller({ host: 'localhost:3998' }, 3998, lan, '127.0.0.1'), undefined);
+  const forged = { ...page, 'sec-fetch-site': 'same-origin' };
+  assert.equal(inboxAuthorized(forged, 3998, 'senha-certa', '192.168.0.20', lan), false,
+    'Origin e sec-fetch-site inventados não dispensam a senha no Wi-Fi');
+  assert.equal(inboxAuthorized({ ...forged, authorization: 'Bearer senha-certa' }, 3998, 'senha-certa', '192.168.0.20', lan), true);
+  assert.equal(inboxAuthorized({ host: 'localhost:3998', origin: 'http://localhost:3998' }, 3998, 'senha-certa', '127.0.0.1', lan), true);
+  assert.equal(validLanCidr('192.168.0.0/24'), true);
+  assert.equal(validLanCidr('192.168.0.0/999'), false);
+});
+
+test('entrada local: faixa inválida mantém o servidor só no próprio aparelho', async () => {
+  const port = await freePort();
+  const server = startLocalInbox({ port, lanCidr: 'rede-invalida', token: 'senha', online: () => false,
+    handle: async () => ({ withSound: false, to: '' }), handleFile: async () => ({ withSound: false, to: '' }), maxFileBytes: 1024 });
+  try {
+    await new Promise(resolve => server.once('listening', resolve));
+    assert.equal((server.address() as { address: string }).address, '127.0.0.1');
+  } finally { server.close(); }
+});
+
+test('entrada local: pedido de outro IP exige senha mesmo com cabeçalhos falsos', async () => {
+  const port = await freePort();
+  const token = 'senha-de-teste-123456789012';
+  const server = startLocalInbox({ port, lanCidr: '127.0.0.0/8', token, online: () => true,
+    handle: async () => ({ withSound: false, to: '' }), handleFile: async () => ({ withSound: false, to: '' }), maxFileBytes: 1024 });
+  const status = (authorization?: string) => new Promise<number>((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port, path: '/estado', localAddress: '127.0.0.2',
+      headers: { origin: `http://127.0.0.1:${port}`, 'sec-fetch-site': 'same-origin', ...(authorization ? { authorization } : {}) } }, res => {
+      res.resume(); res.on('end', () => resolve(res.statusCode ?? 0));
+    });
+    req.on('error', reject); req.end();
+  });
+  try {
+    await new Promise(resolve => server.once('listening', resolve));
+    assert.equal(await status(), 401);
+    assert.equal(await status(`Bearer ${token}`), 200);
+  } finally { server.close(); }
 });
 
 test('entrada local: confere o JSON (WebP em base64, som opcional, nomes curtos)', () => {
@@ -91,7 +140,9 @@ test('entrada local: servidor recusa sem senha e entrega a figurinha com a senha
     // A página: abre sem senha, não pode ir dentro de outro site, e manda arquivos sem senha (mesma origem).
     const page = await fetch(`${url}/`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /Mandar figurinhas/);
+    const pageHtml = await page.text();
+    assert.match(pageHtml, /Mandar figurinhas/);
+    assert.match(pageHtml, /async function authFetch/);
     assert.match(page.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
     const self = `http://127.0.0.1:${port}`;
     const file = await fetch(`${url}/arquivo?ajuste=inteiro`, {

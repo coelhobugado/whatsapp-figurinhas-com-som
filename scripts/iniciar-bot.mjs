@@ -12,6 +12,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const TERMUX = process.platform === 'android' || !!process.env.TERMUX_VERSION;
 const RESTART = 75;
 const RESTART_INSTALL = 76;
 const FATAL = 1;
@@ -47,9 +48,9 @@ function run(command, args, options = {}) {
 function installDependencies() {
   say('versao', 'Instalando as dependências da versão nova...');
   // No Termux (Android) os pacotes opcionais com código nativo (canvas, sharp) não compilam; o bot não precisa deles.
-  const termux = process.platform === 'android' || !!process.env.TERMUX_VERSION;
-  const args = ['ci', '--no-audit', '--no-fund', ...(termux ? ['--omit=peer', '--ignore-scripts'] : [])];
+  const args = ['ci', '--no-audit', '--no-fund', ...(TERMUX ? ['--omit=peer', '--ignore-scripts'] : [])];
   // Rodado pelo "npm start": usa o mesmo npm, sem depender do PATH nem do shell.
+  if (TERMUX) return run('npm', args); // process.execPath pode apontar para o linker64 do Android.
   const npmCli = process.env.npm_execpath;
   if (npmCli && basename(npmCli).startsWith('npm-cli')) return run(process.execPath, [npmCli, ...args]);
   return process.platform === 'win32' ? run('npm.cmd', args, { shell: true }) : run('npm', args);
@@ -75,9 +76,13 @@ for (;;) {
   if (install && (await installDependencies()) !== 0)
     say('erro', 'Não consegui instalar as dependências novas. Se o bot não abrir, confira a internet e rode "npm install".', process.stderr);
   install = false;
-  // Sem .env, o bot usa os padrões (sem o aviso ".env not found" do Node).
-  const envFile = existsSync(join(ROOT, '.env')) ? ['--env-file=.env'] : [];
-  const code = await run(process.execPath, [...envFile, '--import', 'tsx', 'src/bot.ts'],
+  // No Termux, o Node pode informar linker64 como execPath; flags como --import/--env-file falham nele.
+  // O arquivo auxiliar registra o tsx e carrega o .env em cada abertura do bot, sem flags.
+  const envFile = join(ROOT, '.env');
+  const command = TERMUX ? 'node' : process.execPath;
+  const args = TERMUX ? [join(ROOT, 'scripts', 'bot-termux.mjs')]
+    : [...(existsSync(envFile) ? [`--env-file=${envFile}`] : []), '--import', 'tsx', 'src/bot.ts'];
+  const code = await run(command, args,
     { env: { ...process.env, BOT_LAUNCHER: '1', BOT_REOPENED: reopened } });
 
   if (code === RESTART || code === RESTART_INSTALL) {

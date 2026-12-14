@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
 import makeWASocket, {
@@ -31,7 +31,7 @@ import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
 import { markConnected, setQr, startQrPage } from './qr-page.js';
 import { createStudioController, studioTargetAllowed, StudioError, type StudioSendRequest, type StudioTarget } from './web-studio.js';
-import { InboxError, isWebp, loadOrCreateToken, startLocalInbox, type InboxFile, type InboxResult, type InboxSticker } from './local-inbox.js';
+import { InboxError, inLan, isWebp, loadOrCreateToken, startLocalInbox, validLanCidr, type InboxFile, type InboxResult, type InboxSticker } from './local-inbox.js';
 import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
 import { newPollSecret, PollMenus, pollValues, type PollMenu, type PollOption } from './poll-menu.js';
 import { commandScope, GroupSettings, isGroupJid, parseGroupState, parseInviteCode, parseOwnerInSilenced, parseTarget, type GroupConfig } from './group-settings.js';
@@ -53,6 +53,8 @@ const QR_PORT = Number(process.env.QR_PORT || 3999);
 const LOCAL_INBOX = process.env.LOCAL_INBOX === 'true';
 const WEB_STUDIO = process.env.WEB_STUDIO === 'true';
 const LOCAL_INBOX_PORT = Number(process.env.LOCAL_INBOX_PORT || 3998);
+const LAN_CIDR_SETTING = process.env.LOCAL_INBOX_LAN_CIDR?.trim() || undefined;
+const LOCAL_INBOX_LAN_CIDR = LAN_CIDR_SETTING && validLanCidr(LAN_CIDR_SETTING) ? LAN_CIDR_SETTING : undefined;
 const numberList = (value: string | undefined) => (value ?? '').split(/[,;\s]+/).filter(n => /\d/.test(n));
 /** Números (DDI+DDD+número, só dígitos) que podem usar o bot. Vazio = qualquer pessoa. */
 const ALLOWED_LIST = numberList(process.env.ALLOWED_NUMBERS);
@@ -1057,7 +1059,9 @@ function statusText(): string {
     row('Quem usa', `${ALLOWED.size ? `${ALLOWED_LIST.length} número(s) do ALLOWED_NUMBERS` : 'qualquer pessoa'}` +
       `${ADMIN.size ? ` · ${ADMIN_LIST.length} dono(s) no ADMIN_NUMBERS` : ''}`),
     row('Onde', groups.summary()),
-    row('Entrada local', LOCAL_INBOX ? `ligada em http://127.0.0.1:${LOCAL_INBOX_PORT} (digite entrada)` : 'desligada (LOCAL_INBOX=true liga)'),
+    row('Entrada local', LOCAL_INBOX ? (LOCAL_INBOX_LAN_CIDR
+      ? `ligada na rede ${LOCAL_INBOX_LAN_CIDR}, porta ${LOCAL_INBOX_PORT} (digite entrada)`
+      : `ligada em http://127.0.0.1:${LOCAL_INBOX_PORT} (digite entrada)`) : 'desligada (LOCAL_INBOX=true liga)'),
     row('Atualização', autoUpdate ? 'automática (ao abrir e a cada 6 h)' : 'desligada (digite atualizar para instalar)'),
     row('Versão', `${VERSION} · Node ${process.versions.node} · FFmpeg ${FFMPEG_VERSION ?? 'não encontrado'}`),
     row('Pendentes', `${pending.size} pedido(s) salvos em ${DATA_DIR}${DEBUG ? ' · log detalhado ligado' : ''}`),
@@ -2012,7 +2016,7 @@ function startInbox(): void {
   if (!LOCAL_INBOX) return;
   inboxToken = loadOrCreateToken(DATA_DIR);
   const server = startLocalInbox({
-    port: LOCAL_INBOX_PORT, token: inboxToken, online: () => online, handle: sendInboxSticker,
+    port: LOCAL_INBOX_PORT, lanCidr: LOCAL_INBOX_LAN_CIDR, token: inboxToken, online: () => online, handle: sendInboxSticker,
     handleFile: sendInboxFile, maxFileBytes: MAX_INPUT_BYTES,
     studio: WEB_STUDIO ? { online: () => online, load: studio.load, getLoaded: studio.getLoaded,
       prepare: studio.prepare, getPreview: studio.getPreview, targets: studioTargets, send: sendStudio,
@@ -2020,19 +2024,35 @@ function startInbox(): void {
     onError: error => { reportError(error, 'entrada local'); },
   });
   server.on('error', error => log.warn(`a entrada local (porta ${LOCAL_INBOX_PORT}) não abriu`, `${error.message} · mude LOCAL_INBOX_PORT no .env`));
-  server.on('listening', () => log.info('entrada local', `abra http://localhost:${LOCAL_INBOX_PORT}${WEB_STUDIO ? ' · estúdio em /estudio' : ''}`));
+  server.on('listening', () => log.info('entrada local', LOCAL_INBOX_LAN_CIDR
+    ? `rede ${LOCAL_INBOX_LAN_CIDR} · porta ${LOCAL_INBOX_PORT}${WEB_STUDIO ? ' · estúdio em /estudio' : ''}`
+    : `abra http://localhost:${LOCAL_INBOX_PORT}${WEB_STUDIO ? ' · estúdio em /estudio' : ''}`));
+}
+
+function lanInboxUrl(): string | undefined {
+  if (!LOCAL_INBOX_LAN_CIDR) return undefined;
+  for (const addresses of Object.values(networkInterfaces())) {
+    const address = addresses?.find(item => item.family === 'IPv4' && !item.internal && inLan(item.address, LOCAL_INBOX_LAN_CIDR));
+    if (address) return `http://${address.address}:${LOCAL_INBOX_PORT}`;
+  }
+  return undefined;
 }
 
 /** "entrada" na janela: a página para arrastar arquivos, e o endereço e a senha para extensões e programas. */
 function localInboxText(): string {
-  if (!LOCAL_INBOX) return 'Entrada local desligada. Para ligar: LOCAL_INBOX=true no .env e abra o bot de novo.';
+  if (!LOCAL_INBOX) return LOCAL_INBOX_LAN_CIDR
+    ? `Entrada local desligada. QR na rede ${LOCAL_INBOX_LAN_CIDR}. Senha: ${loadOrCreateToken(DATA_DIR)}`
+    : 'Entrada local desligada. Para ligar: LOCAL_INBOX=true no .env e abra o bot de novo.';
+  const lanUrl = lanInboxUrl();
   return [
-    row('Página', `http://localhost:${LOCAL_INBOX_PORT}  (arraste fotos, vídeos e figurinhas)`),
+    row('Página', lanUrl ? `${lanUrl}/estudio  (estúdio na rede)` : LOCAL_INBOX_LAN_CIDR
+      ? `porta ${LOCAL_INBOX_PORT} na rede ${LOCAL_INBOX_LAN_CIDR}` : `http://localhost:${LOCAL_INBOX_PORT}  (arraste fotos, vídeos e figurinhas)`),
     row('Endereço', `http://127.0.0.1:${LOCAL_INBOX_PORT}  (para extensões e programas)`),
     row('Senha', inboxToken),
     row('Manda para', LOCAL_INBOX_TO ? `o número do LOCAL_INBOX_TO/ADMIN_NUMBERS (${LOCAL_INBOX_TO.slice(0, 4)}…)` : 'o próprio número do bot'),
     '',
-    'A página não pede senha (só abre neste computador). Extensões e programas usam o endereço e a senha.',
+    LOCAL_INBOX_LAN_CIDR ? 'Outros aparelhos dessa rede precisam da senha acima para usar a página.'
+      : 'A página não pede senha (só abre neste computador). Extensões e programas usam o endereço e a senha.',
     'Não passe a senha para ninguém.',
   ].join('\n');
 }
@@ -2040,7 +2060,8 @@ function localInboxText(): string {
 /** Mostra o QR de vinculação: na janela e na página local. */
 function showQr(qr: string): void {
   setQr(qr);
-  startQrPage(QR_PORT, { open: process.env.ABRIR_QR === 'true' });
+  startQrPage(QR_PORT, { open: process.env.ABRIR_QR === 'true', lanCidr: LOCAL_INBOX_LAN_CIDR,
+    token: LOCAL_INBOX_LAN_CIDR ? inboxToken || loadOrCreateToken(DATA_DIR) : undefined });
   // Tela limpa a cada QR novo (ele muda a cada ~20 s): só o cabeçalho, a instrução e o QR.
   qrShown = true;
   header(VERSION);
@@ -2189,6 +2210,8 @@ function reopenNote(): string | undefined {
 }
 
 header(VERSION, reopenNote());
+if (LAN_CIDR_SETTING && !LOCAL_INBOX_LAN_CIDR)
+  log.warn('entrada local', 'LOCAL_INBOX_LAN_CIDR inválido. A página ficará só neste aparelho; use, por exemplo, 192.168.0.0/24.');
 const [problems, FFMPEG_VERSION] = await Promise.all([checkTools(), ffmpegVersion()]);
 for (const warning of allowedNumberWarnings(ALLOWED_LIST)) log.warn('ALLOWED_NUMBERS', warning);
 if (!groups.isDefault) log.info('onde respondo', `${groups.summary()} · mande !grupos no privado do bot para ver`);

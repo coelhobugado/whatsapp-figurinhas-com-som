@@ -16,8 +16,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { INBOX_PAGE } from './inbox-page.js';
+import { INBOX_AUTH_SCRIPT } from './inbox-auth-page.js';
 import { handleStudioRequest, studioPage, type StudioOptions } from './web-studio.js';
 
 export type InboxSticker = { webp: Buffer; audio?: Buffer; pack?: string; publisher?: string };
@@ -71,27 +73,52 @@ export function parseInboxBody(json: unknown): InboxSticker {
   return { webp, audio: audio?.length ? audio : undefined, pack: cleanName(body.pacote), publisher: cleanName(body.autor) };
 }
 
-const selfOrigins = (port: number) => [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+export function inLan(ip: string, cidr: string): boolean {
+  const [base, bitsText] = cidr.split('/');
+  const bits = Number(bitsText);
+  const address = ip.replace(/^::ffff:/, '');
+  if (isIP(base ?? '') !== 4 || isIP(address) !== 4 || !Number.isInteger(bits) || bits < 1 || bits > 32) return false;
+  const number = (value: string) => value.split('.').reduce((n, part) => ((n << 8) | Number(part)) >>> 0, 0);
+  const mask = (0xffffffff << (32 - bits)) >>> 0;
+  return (number(address) & mask) === (number(base!) & mask);
+}
+
+export function validLanCidr(cidr: string): boolean {
+  return inLan(cidr.split('/')[0] ?? '', cidr);
+}
+
+export const isLoopback = (ip: string | undefined): boolean =>
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip ?? '');
+
+function selfOrigins(headers: IncomingMessage['headers'], port: number, lanCidr?: string): string[] {
+  const origins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`];
+  const host = (headers.host ?? '').toLowerCase();
+  const ip = host.endsWith(`:${port}`) ? host.slice(0, -String(port).length - 1) : '';
+  if (lanCidr && inLan(ip, lanCidr)) origins.push(`http://${host}`);
+  return origins;
+}
 
 /**
  * Quem pode chamar: só pelo nome localhost/127.0.0.1 na porta certa, e só a própria página, extensões
  * do navegador ou programas locais (sem Origin). Devolve o motivo da recusa, ou undefined.
  */
-export function checkCaller(headers: IncomingMessage['headers'], port: number): string | undefined {
+export function checkCaller(headers: IncomingMessage['headers'], port: number, lanCidr?: string, remoteAddress?: string): string | undefined {
   const host = (headers.host ?? '').toLowerCase();
-  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return 'host';
+  if (!selfOrigins(headers, port, lanCidr).includes(`http://${host}`)) return 'host';
+  if (lanCidr && !isLoopback(remoteAddress) && !inLan(remoteAddress ?? '', lanCidr)) return 'rede';
   const origin = headers.origin;
-  if (origin && !/^(chrome|moz)-extension:\/\//.test(origin) && !selfOrigins(port).includes(origin)) return 'origem';
+  if (origin && !/^(chrome|moz)-extension:\/\//.test(origin) && !selfOrigins(headers, port, lanCidr).includes(origin)) return 'origem';
   return undefined;
 }
 
 /** A própria página (mesma origem) não precisa de senha; extensões e programas precisam. */
-export function samePage(headers: IncomingMessage['headers'], port: number): boolean {
+export function samePage(headers: IncomingMessage['headers'], port: number, lanCidr?: string): boolean {
+  const origins = selfOrigins(headers, port, lanCidr);
   const origin = headers.origin;
-  if (origin) return selfOrigins(port).includes(origin);
+  if (origin) return origins.includes(origin);
   // Sem Origin (GET da própria página em alguns navegadores): só se veio dela (Referer) ou é navegação.
   const referer = headers.referer ?? '';
-  return selfOrigins(port).some(o => referer === o || referer.startsWith(`${o}/`)) || headers['sec-fetch-site'] === 'same-origin';
+  return origins.some(o => referer === o || referer.startsWith(`${o}/`)) || headers['sec-fetch-site'] === 'same-origin';
 }
 
 export function sameToken(given: string | undefined, token: string): boolean {
@@ -101,6 +128,11 @@ export function sameToken(given: string | undefined, token: string): boolean {
 
 function bearer(headers: IncomingMessage['headers']): string | undefined {
   return /^Bearer\s+(\S+)$/i.exec(headers.authorization ?? '')?.[1];
+}
+
+/** Cabeçalhos de mesma origem nunca substituem a senha quando o pedido vem de outro aparelho. */
+export function inboxAuthorized(headers: IncomingMessage['headers'], port: number, token: string, remoteAddress?: string, lanCidr?: string): boolean {
+  return (isLoopback(remoteAddress) && samePage(headers, port, lanCidr)) || sameToken(bearer(headers), token);
 }
 
 function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
@@ -121,6 +153,8 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
 
 export type LocalInboxOptions = {
   port: number;
+  /** Faixa IPv4 que pode acessar a página pelo Wi-Fi, por exemplo 192.168.0.0/24. */
+  lanCidr?: string;
   token: string;
   online: () => boolean;
   handle: InboxHandler;
@@ -133,6 +167,7 @@ export type LocalInboxOptions = {
 
 /** Liga a entrada local. Um pedido por vez (as figurinhas saem na ordem em que chegaram). */
 export function startLocalInbox(options: LocalInboxOptions): Server {
+  const lanCidr = options.lanCidr && validLanCidr(options.lanCidr) ? options.lanCidr : undefined;
   let chain: Promise<unknown> = Promise.resolve();
   const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
     const job = chain.then(work);
@@ -141,7 +176,7 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
   };
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const origin = req.headers.origin;
-    const cors: Record<string, string> = origin && !selfOrigins(options.port).includes(origin) ? {
+    const cors: Record<string, string> = origin && !selfOrigins(req.headers, options.port, lanCidr).includes(origin) ? {
       'access-control-allow-origin': origin,
       'access-control-allow-headers': 'authorization, content-type, x-nome',
       'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -152,7 +187,7 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors });
       res.end(JSON.stringify(body));
     };
-    if (checkCaller(req.headers, options.port)) { reply(403, { ok: false, erro: 'Só este computador pode usar a entrada local.' }); return; }
+    if (checkCaller(req.headers, options.port, lanCidr, req.socket.remoteAddress)) { reply(403, { ok: false, erro: 'Este aparelho não pode usar a entrada local.' }); return; }
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
     const path = (req.url ?? '').split('?')[0] ?? '';
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) {
@@ -162,11 +197,12 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
         'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
         'x-frame-options': 'DENY',
       });
-      res.end(INBOX_PAGE.replace('<!-- STUDIO_LINK -->', options.studio ? '<p><a href="/estudio">Criar figurinha a partir de um link</a></p>' : ''));
+      res.end(INBOX_PAGE.replace('<!-- STUDIO_LINK -->', options.studio ? '<p><a href="/estudio">Criar figurinha a partir de um link</a></p>' : '')
+        .replace('<script>', `${INBOX_AUTH_SCRIPT}<script>`));
       return;
     }
-    if (req.method === 'GET' && path === '/estudio' && options.studio) { studioPage(res); return; }
-    if (!samePage(req.headers, options.port) && !sameToken(bearer(req.headers), options.token)) {
+    if (req.method === 'GET' && path === '/estudio' && options.studio) { studioPage(res, INBOX_AUTH_SCRIPT); return; }
+    if (!inboxAuthorized(req.headers, options.port, options.token, req.socket.remoteAddress, lanCidr)) {
       reply(401, { ok: false, erro: 'Senha da entrada local errada. Veja com "entrada" na janela do bot.' });
       return;
     }
@@ -201,6 +237,6 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
       reply(500, { ok: false, erro: error instanceof Error ? error.message : 'Falha ao mandar a figurinha.' });
     }
   });
-  server.listen(options.port, '127.0.0.1');
+  server.listen(options.port, lanCidr ? '0.0.0.0' : '127.0.0.1');
   return server;
 }

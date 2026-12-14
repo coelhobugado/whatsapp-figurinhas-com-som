@@ -100,6 +100,7 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
     const page = await fetch(onBase + '/estudio');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-security-policy') ?? '', /media-src 'self' blob:/);
+    assert.match(await page.text(), /async function authFetch/);
     assert.ok((await (await fetch(onBase)).text()).includes('href="/estudio"'));
     assert.equal((await fetch(onBase + '/estudio/destinos')).status, 401);
     const allowed = await fetch(onBase + '/estudio/destinos', { headers: { referer: onBase + '/estudio' } });

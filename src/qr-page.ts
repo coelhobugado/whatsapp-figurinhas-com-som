@@ -6,6 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { spawn } from 'node:child_process';
 import QRCode from 'qrcode';
 import { log } from './terminal.js';
+import { inLan, isLoopback, sameToken } from './local-inbox.js';
 
 type State = { qr?: string; connected: boolean };
 const state: State = { connected: false };
@@ -48,10 +49,33 @@ function openInBrowser(url: string): void {
   try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref(); } catch { /* sem navegador: o QR continua no terminal */ }
 }
 
-export function startQrPage(port: number, options: { open?: boolean } = {}): void {
+export function qrPasswordValid(header: string | undefined, token: string): boolean {
+  const encoded = /^Basic\s+(\S+)$/i.exec(header ?? '')?.[1];
+  const userPass = encoded ? Buffer.from(encoded, 'base64').toString('utf8') : '';
+  const password = userPass.includes(':') ? userPass.slice(userPass.indexOf(':') + 1) : '';
+  return sameToken(password, token);
+}
+
+export function startQrPage(port: number, options: { open?: boolean; lanCidr?: string; token?: string } = {}): void {
   if (options.open && !server) setTimeout(() => openInBrowser(`http://localhost:${port}`), 800);
   if (server) return;
   server = createServer(async (req, res) => {
+    if (options.lanCidr) {
+      const host = (req.headers.host ?? '').toLowerCase();
+      const hostIp = host.endsWith(`:${port}`) ? host.slice(0, -String(port).length - 1) : '';
+      const remote = req.socket.remoteAddress ?? '';
+      const local = isLoopback(remote);
+      if ((!local && !inLan(remote, options.lanCidr)) ||
+          (host !== `localhost:${port}` && host !== `127.0.0.1:${port}` && !inLan(hostIp, options.lanCidr))) {
+        res.writeHead(403); res.end(); return;
+      }
+      if (!local) {
+        if (!options.token || !qrPasswordValid(req.headers.authorization, options.token)) {
+          res.writeHead(401, { 'www-authenticate': 'Basic realm="QR do bot"', 'cache-control': 'no-store' });
+          res.end(); return;
+        }
+      }
+    }
     if (req.url === '/estado') {
       const svg = state.qr ? await QRCode.toString(state.qr, { type: 'svg', margin: 1, errorCorrectionLevel: 'L' }) : undefined;
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -61,7 +85,7 @@ export function startQrPage(port: number, options: { open?: boolean } = {}): voi
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE);
   });
-  server.listen(port, '127.0.0.1');
+  server.listen(port, options.lanCidr ? '0.0.0.0' : '127.0.0.1');
   server.on('error', error => log.warn(`a página do QR (porta ${port}) não abriu`, `${error.message} · use o QR da janela ou mude QR_PORT no .env`));
 }
 

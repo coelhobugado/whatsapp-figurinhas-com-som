@@ -34,13 +34,13 @@ function reset(){loaded=null;current=null;byId('preparar').disabled=true;byId('e
 function formData(){return {link:byId('link').value.trim(),start:byId('inicio').value.trim(),end:byId('fim').value.trim(),mode:byId('modo').value,fit:byId('ajuste').value};}
 for(const id of ['link','inicio','fim','modo','ajuste']) byId(id).addEventListener('input',()=>{reset();status('');});
 async function request(path, payload){
-  const response=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const response=await authFetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const body=await response.json().catch(()=>({}));
   if(!response.ok||!body.ok) throw new Error(body.erro||'O bot não respondeu. Tente de novo.');
   return body;
 }
 async function showVideo(path){
-  const response=await fetch(path,{cache:'no-store'});
+  const response=await authFetch(path,{cache:'no-store'});
   if(!response.ok||!(response.headers.get('content-type')||'').includes('video/mp4'))
     throw new Error('Não consegui abrir a prévia. Tente carregar o vídeo novamente.');
   const blob=await response.blob();
@@ -59,7 +59,7 @@ async function showVideo(path){
 }
 async function destinations(){
   try{
-    const response=await fetch('/estudio/destinos');
+    const response=await authFetch('/estudio/destinos');
     const data=await response.json();
     if(!response.ok||!data.ok) return;
     const select=byId('destino');

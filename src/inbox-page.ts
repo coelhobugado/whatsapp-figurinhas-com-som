@@ -39,7 +39,7 @@ let fila = Promise.resolve();
 async function estado() {
   const box = document.getElementById('estado');
   try {
-    const s = await fetch('/estado').then(r => r.json());
+    const s = await authFetch('/estado').then(r => r.json());
     box.innerHTML = s.online ? '<span class="ok">● Bot conectado</span>' : '<span class="erro">● O bot ainda não conectou ao WhatsApp</span>';
   } catch { box.innerHTML = '<span class="erro">● O bot está fechado</span>'; }
 }
@@ -76,12 +76,12 @@ function receber(arquivos) {
     const som = /\\.webp$/i.test(f.name) ? sons.get(base(f.name)) : undefined;
     if (som) {
       usados.add(som);
-      fila = fila.then(() => enviar({ nome: f.name + ' + ' + som.name, fazer: async () => fetch('/figurinha', {
+      fila = fila.then(() => enviar({ nome: f.name + ' + ' + som.name, fazer: async () => authFetch('/figurinha', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ webp: await base64(f), audio: await base64(som) }) }) }));
     } else {
       const inteiro = document.getElementById('inteiro').checked;
-      fila = fila.then(() => enviar({ nome: f.name, fazer: () => fetch('/arquivo?ajuste=' + (inteiro ? 'inteiro' : 'cortar'), {
+      fila = fila.then(() => enviar({ nome: f.name, fazer: () => authFetch('/arquivo?ajuste=' + (inteiro ? 'inteiro' : 'cortar'), {
         method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream', 'x-nome': encodeURIComponent(f.name) }, body: f }) }));
     }
   }

@@ -160,11 +160,13 @@ cp .env.example .env      # no Windows: copy .env.example .env
 npm start
 ```
 
-Na primeira vez aparece um **QR** no terminal e como imagem em **http://localhost:3999**. No celular do bot: **Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie. A página do QR só abre no próprio computador e fecha após a conexão. A sessão fica salva em `sessao/`; nas próximas vezes o bot conecta sozinho.
+Na primeira vez aparece um **QR** no terminal e como imagem em **http://localhost:3999**. No celular do bot: **Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie. Por padrão, a página do QR só abre no próprio aparelho e fecha após a conexão. Com `LOCAL_INBOX_LAN_CIDR`, também abre na faixa Wi-Fi configurada durante a vinculação. A sessão fica salva em `sessao/`; nas próximas vezes o bot conecta sozinho.
 
 ### Estúdio web
 
-Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador. A página de arquivos continua em **http://localhost:3998**. O estúdio fica desligado por padrão e não aceita acesso de outros aparelhos da rede.
+Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador. A página de arquivos continua em **http://localhost:3998**. O estúdio fica desligado por padrão e, sem configurar a faixa Wi-Fi abaixo, só abre no próprio aparelho.
+
+Para abrir no navegador de outros aparelhos do seu Wi-Fi, defina também `LOCAL_INBOX_LAN_CIDR=192.168.0.0/24` (ajuste a faixa à sua rede) e digite `entrada` na janela do bot: ela mostra o endereço do estúdio e a senha. O navegador pede a senha uma vez e a guarda nesse aparelho. Durante a vinculação, o QR fica na porta 3999 do celular e também pede essa senha fora do próprio celular; fecha após conectar. Uma faixa inválida é ignorada e a página continua local. No próprio celular, também é possível usar `PAIRING_NUMBER` para vincular por código.
 
 Cole um vídeo do YouTube, TikTok, Instagram ou X. Escolha o início e, se quiser, o fim do trecho; sem fim informado, são usados 10 segundos. Clique em **Carregar vídeo** para assistir ao trecho, depois em **Preparar prévia** para conferir a figurinha com o som. A figurinha é feita do arquivo original baixado, sem usar o MP4 menor da página como fonte. Só **Enviar figurinha** manda o resultado: para o próprio número do bot, para um número configurado em `LOCAL_INBOX_TO`/`ADMIN_NUMBERS` ou para um grupo ativo. A prévia vence após cinco minutos e não é enviada automaticamente.
 
@@ -226,7 +228,7 @@ Tem uma foto, um GIF ou um vídeo **no computador** e quer a figurinha no WhatsA
 
 - **Foto** vira figurinha parada; **GIF e vídeo** viram animada, **com som** quando o vídeo tem (até 30 s; o resto é cortado). A caixa "Imagem inteira" mantém a imagem toda com bordas, em vez de cortar o centro.
 - **Figurinha `.webp` pronta** vai como está. Para ela ir **com som**, solte junto o arquivo de som de **mesmo nome** (`gato.webp` + `gato.ogg`; também MP3, M4A, WAV). Figurinha parada com som vira animada com a duração do som, porque a figurinha com som do WhatsApp é sempre animada.
-- A página só abre **neste computador** (`127.0.0.1`); outros aparelhos da rede e sites da internet são recusados. Os arquivos não saem do computador, a não ser para o WhatsApp.
+- Por padrão, a página só abre **neste computador** (`127.0.0.1`); `LOCAL_INBOX_LAN_CIDR` permite os aparelhos da faixa Wi-Fi escolhida. Sites de outra origem são recusados. Os arquivos não saem do computador, a não ser para o WhatsApp.
 - Digite `entrada` na janela do bot para ver o endereço.
 
 **Para programadores:** extensões do navegador e scripts também podem usar a entrada, com a senha que o bot cria na primeira vez (`dados/entrada-local.token`; `entrada` na janela mostra). Mande `Authorization: Bearer <senha>`:
@@ -355,7 +357,8 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `QR_PORT` | `3999` | Porta da página local do QR. |
 | `LOCAL_INBOX` | `false` | `true` liga a página para [mandar figurinhas do computador](#mandar-figurinhas-do-computador). |
 | `WEB_STUDIO` | `false` | `true`, junto com `LOCAL_INBOX=true`, liga o estúdio em `http://localhost:3998/estudio`. |
-| `LOCAL_INBOX_PORT` | `3998` | Porta dessa página (só `127.0.0.1`). |
+| `LOCAL_INBOX_PORT` | `3998` | Porta dessa página (`127.0.0.1` por padrão). |
+| `LOCAL_INBOX_LAN_CIDR` | vazio | Opcional: libera o estúdio e a página do QR para a faixa IPv4 indicada, por exemplo `192.168.0.0/24`. Outros aparelhos precisam da senha mostrada em `entrada`. |
 | `LOCAL_INBOX_TO` | vazio | Número que recebe as figurinhas feitas por ela. Vazio: o 1º do `ADMIN_NUMBERS`, ou o próprio número do bot. |
 | `MAX_PENDING` | `20` | Pedidos na fila no total (fazendo + esperando). |
 | `MAX_PARALLEL` | automático | Figurinhas ao mesmo tempo (1, 2 ou 3 conforme os núcleos; 1 no Termux). |
@@ -435,7 +438,7 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/local-inbox.ts`](src/local-inbox.ts) + [`src/inbox-page.ts`](src/inbox-page.ts) | Entrada de arquivos local, na porta 3998 |
 | [`src/web-studio.ts`](src/web-studio.ts) + [`src/studio-page.ts`](src/studio-page.ts) | Estúdio opcional de links, prévia e envio para destinos autorizados |
 | [`src/updater.ts`](src/updater.ts) | Atualização automática (git ou pacote do GitHub) |
-| [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar |
+| [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) + [`scripts/bot-termux.mjs`](scripts/bot-termux.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar; no Termux, abre o arquivo auxiliar sem flags do Node |
 
 ```bash
 npm run converter -- video.mp4 [--inteiro] [--trecho 0:42-0:47]   # gera saida/video.webp e saida/video.ogg, sem WhatsApp
