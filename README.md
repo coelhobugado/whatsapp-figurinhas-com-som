@@ -160,11 +160,13 @@ cp .env.example .env      # no Windows: copy .env.example .env
 npm start
 ```
 
-Na primeira vez aparece um **QR** no terminal e na página web. Abra o **link completo com `?chave=...` mostrado no terminal** (porta 3999). No celular do bot: **Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie. A sessão fica salva em `sessao/`; nas próximas vezes o bot conecta sozinho. Depois da conexão, a mesma página vira o estúdio de figurinhas.
+Na primeira vez aparece um **QR** no terminal e como imagem em **http://localhost:3999**. No celular do bot: **Configurações › Aparelhos conectados › Conectar um aparelho** e escaneie. A página do QR só abre no próprio computador e fecha após a conexão. A sessão fica salva em `sessao/`; nas próximas vezes o bot conecta sozinho.
 
 ### Estúdio web
 
-No link com chave, cole um vídeo do YouTube, TikTok, Instagram ou X. Escolha o início e, se quiser, o fim do trecho; sem fim informado, são usados 10 segundos. Clique em **Carregar vídeo** para assistir ao trecho, depois em **Preparar prévia** para conferir a figurinha com o som. Só **Enviar figurinha** manda o resultado ao próprio número, a outro contato ou a um grupo escolhido. A prévia vence após cinco minutos e não é enviada automaticamente. O painel está disponível na rede local: guarde o link com chave em segurança. A página usa a mesma fila e a mesma conexão do bot que atende os comandos no WhatsApp.
+Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador. A página de arquivos continua em **http://localhost:3998**. O estúdio fica desligado por padrão e não aceita acesso de outros aparelhos da rede.
+
+Cole um vídeo do YouTube, TikTok, Instagram ou X. Escolha o início e, se quiser, o fim do trecho; sem fim informado, são usados 10 segundos. Clique em **Carregar vídeo** para assistir ao trecho, depois em **Preparar prévia** para conferir a figurinha com o som. A figurinha é feita do arquivo original baixado, sem usar o MP4 menor da página como fonte. Só **Enviar figurinha** manda o resultado: para o próprio número do bot, para um número configurado em `LOCAL_INBOX_TO`/`ADMIN_NUMBERS` ou para um grupo ativo. A prévia vence após cinco minutos e não é enviada automaticamente.
 
 Pronto: mande um vídeo com a legenda `!som` para o número do bot.
 
@@ -350,8 +352,9 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `STICKER_PACK_NAME` | `Criada por Dexter` | Nome que aparece ao tocar na figurinha. |
 | `STICKER_PUBLISHER` | vazio | Autor mostrado ao lado do nome. |
 | `AUTH_DIR` | `./sessao` | Onde a sessão do WhatsApp é salva. |
-| `QR_PORT` | `3999` | Porta da página web com QR e estúdio. Abra o link com chave mostrado no terminal. |
+| `QR_PORT` | `3999` | Porta da página local do QR. |
 | `LOCAL_INBOX` | `false` | `true` liga a página para [mandar figurinhas do computador](#mandar-figurinhas-do-computador). |
+| `WEB_STUDIO` | `false` | `true`, junto com `LOCAL_INBOX=true`, liga o estúdio em `http://localhost:3998/estudio`. |
 | `LOCAL_INBOX_PORT` | `3998` | Porta dessa página (só `127.0.0.1`). |
 | `LOCAL_INBOX_TO` | vazio | Número que recebe as figurinhas feitas por ela. Vazio: o 1º do `ADMIN_NUMBERS`, ou o próprio número do bot. |
 | `MAX_PENDING` | `20` | Pedidos na fila no total (fazendo + esperando). |
@@ -429,6 +432,8 @@ O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https:
 | [`src/sticker-export.ts`](src/sticker-export.ts) | Figurinha → vídeo (`!video`) ou foto (`!foto`) |
 | [`src/terminal.ts`](src/terminal.ts) | Visual da janela do bot: abertura, horário e etiquetas coloridas (OK, FIG, AVISO, ERRO…) |
 | [`src/qr-page.ts`](src/qr-page.ts) | Página local com o QR de vinculação |
+| [`src/local-inbox.ts`](src/local-inbox.ts) + [`src/inbox-page.ts`](src/inbox-page.ts) | Entrada de arquivos local, na porta 3998 |
+| [`src/web-studio.ts`](src/web-studio.ts) + [`src/studio-page.ts`](src/studio-page.ts) | Estúdio opcional de links, prévia e envio para destinos autorizados |
 | [`src/updater.ts`](src/updater.ts) | Atualização automática (git ou pacote do GitHub) |
 | [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar |
 
@@ -474,7 +479,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 | Sintoma | O que fazer |
 |---|---|
 | "O FFmpeg instalado não tem o encoder…" | Instale um build completo do FFmpeg (veja Requisitos). |
-| QR não aparece | Abra o link completo com chave mostrado no terminal (porta 3999). |
+| QR não aparece | Abra http://localhost:3999 no próprio computador. |
 | `erro LINK-BLOQUEADO`, links do YouTube falhando, ou `LINK-BAIXAR` em post público do Instagram | O YouTube e o Instagram bloqueiam baixadores simples. Instale o **yt-dlp**, que o bot usa como reserva: Windows `winget install yt-dlp.yt-dlp`, macOS `brew install yt-dlp`, Linux/Termux `pip install -U yt-dlp`. Se já tem, atualize: `yt-dlp -U` (ou `pip install -U yt-dlp` se veio pelo pip). Os instaladores de 1 clique já instalam e atualizam a cada abertura. |
 | Não dá para escanear o QR (o bot está no mesmo celular) | Ponha o número do bot em `PAIRING_NUMBER` no `.env`, apague a pasta `sessao/` e abra de novo: aparece um código para digitar no WhatsApp. |
 | Termux: `npm ci` falha compilando `canvas` ou `sharp` | Rode `bash iniciar-termux.sh` (ele instala sem esses pacotes opcionais), ou `npm ci --omit=peer --ignore-scripts`. |
@@ -520,7 +525,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 npm install && cp .env.example .env && npm start
 ```
 
-Scan the QR code in the terminal or at the protected link shown there (port 3999) from **Settings › Linked devices** on the bot's phone. After connecting, that page becomes a studio to preview a clip and its sticker before sending it to a chosen chat or group. Commands: `!som` (sticker with sound), `!fig` (regular sticker), `!ajuda` (help).
+Scan the QR code in the terminal or at http://localhost:3999 from **Settings › Linked devices** on the bot's phone. Optionally, set `LOCAL_INBOX=true` and `WEB_STUDIO=true` to open the link studio at http://localhost:3998/estudio on the same computer. Commands: `!som` (sticker with sound), `!fig` (regular sticker), `!ajuda` (help).
 
 **How the sound sticker is sent:** the WebP and an Ogg/Opus voice-note-style audio are uploaded separately. The audio gets a `streamingSidecar`, and the message is wrapped as `Message.134 (FutureProofMessage) › Message.26 (StickerMessage) › StickerMessage.26 (AudioMessage)`. These fields are not in Baileys' protobuf, so the bot patches `proto.Message.encode` only for marked messages. The format was reverse engineered and may break with WhatsApp updates; this project is not affiliated with WhatsApp or Meta. Use at your own risk.
 

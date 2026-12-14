@@ -22,6 +22,7 @@ export const INBOX_PAGE = `<!doctype html><html lang="pt-BR"><head><meta charset
   small{color:var(--muted)}
 </style></head><body><main>
 <h1>📲 Mandar figurinhas</h1>
+<!-- STUDIO_LINK -->
 <p>Arraste arquivos do computador. O bot transforma em figurinha e manda no seu WhatsApp.</p>
 <div class="estado" id="estado">Conferindo o bot…</div>
 <div id="zona" tabindex="0"><b>Solte os arquivos aqui</b>ou clique para escolher<br>

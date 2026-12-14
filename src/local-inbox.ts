@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { INBOX_PAGE } from './inbox-page.js';
+import { handleStudioRequest, studioPage, type StudioOptions } from './web-studio.js';
 
 export type InboxSticker = { webp: Buffer; audio?: Buffer; pack?: string; publisher?: string };
 export type InboxFile = { data: Buffer; name: string; type: string; fit: 'cortar' | 'inteiro' };
@@ -124,6 +125,7 @@ export type LocalInboxOptions = {
   online: () => boolean;
   handle: InboxHandler;
   handleFile: InboxFileHandler;
+  studio?: StudioOptions;
   /** Maior arquivo aceito em /arquivo. */
   maxFileBytes: number;
   onError?: (error: unknown) => void;
@@ -152,7 +154,7 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
     };
     if (checkCaller(req.headers, options.port)) { reply(403, { ok: false, erro: 'Só este computador pode usar a entrada local.' }); return; }
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
-    const path = (req.url ?? '').split('?')[0];
+    const path = (req.url ?? '').split('?')[0] ?? '';
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) {
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -160,11 +162,16 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
         'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
         'x-frame-options': 'DENY',
       });
-      res.end(INBOX_PAGE);
+      res.end(INBOX_PAGE.replace('<!-- STUDIO_LINK -->', options.studio ? '<p><a href="/estudio">Criar figurinha a partir de um link</a></p>' : ''));
       return;
     }
+    if (req.method === 'GET' && path === '/estudio' && options.studio) { studioPage(res); return; }
     if (!samePage(req.headers, options.port) && !sameToken(bearer(req.headers), options.token)) {
       reply(401, { ok: false, erro: 'Senha da entrada local errada. Veja com "entrada" na janela do bot.' });
+      return;
+    }
+    if (options.studio && path.startsWith('/estudio/')) {
+      await handleStudioRequest(req, res, options.studio, new URL(req.url ?? '/', 'http://localhost'));
       return;
     }
     if (req.method === 'GET' && path === '/estado') { reply(200, { ok: true, online: options.online() }); return; }
