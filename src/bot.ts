@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
@@ -13,7 +14,7 @@ import {
   ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, choppyNotice, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
   linkedAudioClipLength,
   GROUP_ADMIN_COMMANDS, GROUP_OWNER_COMMANDS, helpText, messageText, parseClip, parseCommand, parseFit, parseOnOff,
-  parseStealArgs, parseUpdateAction, phoneVariants, STEAL_HELP, suggestCommand,
+  parseStealArgs, parseTime, parseUpdateAction, phoneVariants, STEAL_HELP, suggestCommand,
   type Command, type GroupAdminCommand, type GroupOwnerCommand, type MediaCommand, type StickerSource, type UpdateAction,
 } from './commands.js';
 import {
@@ -24,12 +25,13 @@ import {
   classifyError, DownloadError, errorFooter, ErrorLog, formatErrorDetail, formatErrorList, SendError, technicalText,
   type ErrorContext,
 } from './errors.js';
-import { checkTools, ConversionError, ffmpegVersion, ToolError } from './ffmpeg.js';
+import { checkTools, ConversionError, ffmpeg, ffmpegVersion, probe, ToolError, withTempDir } from './ffmpeg.js';
 import { downloadFromLink, findLink, LinkError, PLATFORM_NAME, youtubeStart, type FoundLink, type LinkClip } from './link-download.js';
 import { FloodGuard, Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
-import { markConnected, setQr, startQrPage } from './qr-page.js';
+import { markConnected, qrPageUrl, setQr, setQrStudio, startQrPage } from './qr-page.js';
+import { StudioError, type StudioLoaded, type StudioPreview, type StudioRequest, type StudioSendRequest } from './web-studio.js';
 import { InboxError, isWebp, loadOrCreateToken, startLocalInbox, type InboxFile, type InboxResult, type InboxSticker } from './local-inbox.js';
 import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
 import { newPollSecret, PollMenus, pollValues, type PollMenu, type PollOption } from './poll-menu.js';
@@ -1064,6 +1066,7 @@ function statusText(): string {
 
 function showOnline(text = 'bot iniciado · ouvindo comandos'): void {
   log.online(paint.bold(text));
+  log.info('estúdio web protegido', qrPageUrl(QR_PORT));
   log.detail(`WhatsApp: !som · !fig · !ajuda      nesta janela: ${TERMINAL ? 'digite ajuda' : 'Ctrl + C para sair'}`);
 }
 
@@ -1940,6 +1943,217 @@ async function sendInboxMoving(file: InboxFile): Promise<InboxResult> {
   return { withSound, to: maskedNumber(to), notice };
 }
 
+// A página de QR vira estúdio quando o WhatsApp conecta. Só uma prévia fica na memória por cinco minutos.
+const STUDIO_PREVIEW_MS = 5 * 60_000;
+let studioLoaded: (StudioLoaded & {
+  requestKey: string;
+  fit: 'cortar' | 'inteiro';
+  created: number;
+}) | undefined;
+let studioItem: {
+  preview: StudioPreview;
+  source: Buffer;
+  start: number;
+  seconds: number;
+  fit: 'cortar' | 'inteiro';
+  created: number;
+} | undefined;
+let studioPreparing = false;
+let studioSending = false;
+
+function studioRequestKey(request: StudioRequest): string {
+  return JSON.stringify([request.link.trim(), request.start?.trim() ?? '', request.end?.trim() ?? '', request.mode, request.fit]);
+}
+
+function getStudioLoaded(id: string): StudioLoaded | undefined {
+  if (studioLoaded && Date.now() - studioLoaded.created > STUDIO_PREVIEW_MS) studioLoaded = undefined;
+  return studioLoaded?.id === id ? studioLoaded : undefined;
+}
+
+function studioPreview(id: string): StudioPreview | undefined {
+  if (studioItem && Date.now() - studioItem.created > STUDIO_PREVIEW_MS) studioItem = undefined;
+  return studioItem?.preview.id === id ? studioItem.preview : undefined;
+}
+
+async function studioSourceVideo(source: Buffer, start: number, seconds: number): Promise<{ video: Buffer; durationMs: number }> {
+  return withTempDir(async dir => {
+    const input = join(dir, 'entrada.media');
+    const output = join(dir, 'trecho.mp4');
+    await writeFile(input, source);
+    const sourceInfo = await probe(input);
+    const expected = Math.min(seconds, Math.max(0, (sourceInfo.durationSec ?? (start + seconds)) - start));
+    await ffmpeg(['-loglevel', 'error', '-ss', start.toFixed(3), '-i', input, '-t', seconds.toFixed(3),
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-vf', 'fps=24,scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '27', '-c:a', 'aac', '-b:a', '96k',
+      '-movflags', '+faststart', output], 120_000);
+    const info = await probe(output);
+    const durationMs = Math.round((info.durationSec ?? 0) * 1000);
+    const video = await readFile(output);
+    if (!info.hasVideo || durationMs < 200 || video.length < 10_000 || Math.abs(durationMs / 1000 - expected) > 2)
+      throw new StudioError(`O trecho gerado não está completo (${(durationMs / 1000).toFixed(1)} s; esperado: ${expected.toFixed(1)} s). Tente outro link ou trecho.`);
+    return { video, durationMs };
+  });
+}
+
+async function loadStudioWork(request: StudioRequest): Promise<StudioLoaded> {
+  studioLoaded = undefined;
+  studioItem = undefined;
+  try {
+    const link = findLink(request.link.trim());
+    if (!link) throw new StudioError('Cole um link do YouTube, TikTok, Instagram ou X.');
+    const start = request.start ? parseTime(request.start) : (link.platform === 'youtube' ? youtubeStart(link.url) : undefined) ?? 0;
+    if (start === undefined) throw new StudioError('Não entendi o início do trecho. Exemplo: 0:42.');
+    const end = request.end ? parseTime(request.end) : undefined;
+    if (request.end && end === undefined) throw new StudioError('Não entendi o fim do trecho. Exemplo: 1:05.');
+    if (end !== undefined && end <= start) throw new StudioError('O fim precisa vir depois do início.');
+    const requested = end === undefined ? undefined : end - start;
+    const seconds = clipLength(request.mode === 'som' ? 'som' : 'figurinha', false, requested);
+    if (seconds < 0.2) throw new StudioError('O trecho é curto demais. Use pelo menos 0,2 segundo.');
+    log.info('estúdio: carregando trecho', `${link.platform} · ${start.toFixed(1)}–${(start + seconds).toFixed(1)} s`);
+    const downloaded = await downloadFromLink(link, {
+      maxBytes: MAX_INPUT_BYTES, clip: { start, seconds }, log: message => log.warn('link do estúdio', message),
+    });
+    const localStart = downloaded.startApplied ? 0 : start;
+    log.info('estúdio: download concluído', `${Math.round(downloaded.buffer.length / 1024)} KB · corte na origem: ${downloaded.startApplied ? 'sim' : 'não'}`);
+    const clip = await studioSourceVideo(downloaded.buffer, localStart, seconds);
+    log.ok('estúdio: trecho pronto', `${(clip.durationMs / 1000).toFixed(1)} s · ${Math.round(clip.video.length / 1024)} KB`);
+    const loaded = {
+      id: randomBytes(16).toString('hex'), video: clip.video, durationMs: clip.durationMs,
+      title: downloaded.title, notice: requested !== undefined && requested > seconds
+        ? `Usei ${seconds} s: esse é o limite para esta figurinha.` : undefined,
+      requestKey: studioRequestKey(request), fit: request.fit, created: Date.now(),
+    };
+    studioLoaded = loaded;
+    return loaded;
+  } catch (error) {
+    log.fail('estúdio: falha ao carregar vídeo', error instanceof Error ? error.message : String(error));
+    if (error instanceof ConversionError || error instanceof LinkError) throw new StudioError(error.message);
+    throw error;
+  }
+}
+
+async function loadStudio(request: StudioRequest): Promise<StudioLoaded> {
+  if (studioPreparing || studioSending) throw new StudioError('O bot está ocupado. Aguarde um instante.', 429);
+  studioPreparing = true;
+  try {
+    return await new Promise<StudioLoaded>((resolve, reject) => {
+      const id = `estudio-video-${randomBytes(8).toString('hex')}`;
+      const added = queue.add({ id, chat: 'estudio-web', person: 'estudio-web' }, async () => {
+        try { resolve(await withTimeout(loadStudioWork(request), JOB_TIMEOUT_MS - 5000)); }
+        catch (error) { reject(error); }
+      });
+      if (added.status === 'refused') reject(new StudioError('A fila está cheia. Tente de novo em instantes.', 429));
+    });
+  } finally { studioPreparing = false; }
+}
+
+async function prepareStudioWork(request: StudioRequest): Promise<StudioPreview> {
+  studioItem = undefined;
+  try {
+    const loaded = request.loadedId && getStudioLoaded(request.loadedId);
+    if (!loaded || !studioLoaded || studioLoaded.requestKey !== studioRequestKey(request))
+      throw new StudioError('Carregue o vídeo e confira o trecho antes de preparar a figurinha.');
+    // O MP4 exibido na primeira etapa já tem imagem e som alinhados no mesmo trecho.
+    // Converter o arquivo bruto outra vez pode aplicar o seek em pontos diferentes para áudio e vídeo.
+    const source = loaded.video;
+    const start = 0;
+    const seconds = loaded.durationMs / 1000;
+    const { fit } = studioLoaded;
+    log.info('estúdio: preparando figurinha', `${seconds.toFixed(1)} s · fonte sincronizada`);
+    let result = await createAnimatedSticker(source, {
+      fit: request.fit, meta: STICKER_META, withAudio: request.mode === 'som',
+      startSeconds: start, maxSeconds: seconds,
+    });
+    const audio = request.mode === 'som' && result.audio && !result.audioSilent ? result.audio : undefined;
+    if (!audio && result.soundOnly) result = await createAnimatedSticker(source, {
+      fit, meta: STICKER_META, startSeconds: start, maxSeconds: MAX_SECONDS,
+    });
+    const notice = request.mode === 'som' && !audio ? 'Esse trecho saiu sem áudio utilizável.' : loaded.notice;
+    const video = (await stickerToVideo(result.sticker, { audio })).video;
+    log.ok('estúdio: figurinha pronta', `${(result.durationMs / 1000).toFixed(1)} s de imagem · ${audio ? 'com áudio' : 'sem áudio'}`);
+    const preview: StudioPreview = {
+      id: randomBytes(16).toString('hex'), sticker: result.sticker, audio, video,
+      durationMs: result.durationMs, title: loaded.title, notice,
+    };
+    studioItem = { preview, source, start, seconds, fit, created: Date.now() };
+    return preview;
+  } catch (error) {
+    if (error instanceof ConversionError || error instanceof LinkError) throw new StudioError(error.message);
+    throw error;
+  }
+}
+
+async function prepareStudio(request: StudioRequest): Promise<StudioPreview> {
+  if (studioPreparing || studioSending) throw new StudioError('Já estou preparando uma prévia. Aguarde.', 429);
+  studioPreparing = true;
+  try {
+    return await new Promise<StudioPreview>((resolve, reject) => {
+      const id = `estudio-${randomBytes(8).toString('hex')}`;
+      const added = queue.add({ id, chat: 'estudio-web', person: 'estudio-web' }, async () => {
+        try { resolve(await withTimeout(prepareStudioWork(request), JOB_TIMEOUT_MS - 5000)); }
+        catch (error) { reject(error); }
+      });
+      if (added.status === 'refused') reject(new StudioError('A fila está cheia. Tente de novo em instantes.', 429));
+    });
+  } finally { studioPreparing = false; }
+}
+
+async function studioDestination(request: StudioSendRequest): Promise<string> {
+  if (request.kind === 'own') return jidNormalizedUser(socket.user?.id ?? '');
+  if (request.kind === 'group') {
+    const matches = (await allGroups()).some(group => group.id === request.target);
+    if (!matches) throw new StudioError('Esse grupo não está na lista do bot. Atualize a página.');
+    return request.target!;
+  }
+  const digits = (request.target ?? '').replace(/\D/g, '');
+  if (!/^\d{8,15}$/.test(digits)) throw new StudioError('Digite o número com DDI e DDD, só dígitos.');
+  const found = (await socket.onWhatsApp(...phoneVariants(digits)))?.find(item => item.exists);
+  if (!found) throw new StudioError('Não achei esse número no WhatsApp.');
+  return found.jid;
+}
+
+async function sendStudio(request: StudioSendRequest): Promise<{ withSound: boolean; to: string; notice?: string }> {
+  if (studioSending || studioPreparing) throw new StudioError('O bot está ocupado. Tente de novo em instantes.', 429);
+  const preview = studioPreview(request.id);
+  const item = studioItem;
+  if (!preview || !item) throw new StudioError('A prévia venceu. Prepare a figurinha de novo.', 404);
+  studioSending = true;
+  try {
+    const to = await studioDestination(request);
+    let withSound = false;
+    let notice: string | undefined;
+    if (preview.audio) {
+      try {
+        const sent = await retryOnce(async () => {
+          await pacer.wait();
+          return sendSoundSticker(socket, to, {
+            sticker: preview.sticker, audio: preview.audio!, durationMs: preview.durationMs,
+          });
+        }, 'Envio do estúdio com som');
+        soundMemory.remember(sent.id, sent.audio);
+        withSound = true;
+      } catch (error) {
+        reportError(error, 'estúdio web (som)', { silent: true });
+        notice = 'O WhatsApp recusou o som; mandei a figurinha sem som.';
+      }
+    }
+    if (!withSound) {
+      const needsPlain = preview.sticker.length > MAX_ANIMATED_BYTES || preview.durationMs > MAX_SECONDS * 1000;
+      const plain = needsPlain ? await createAnimatedSticker(item.source, {
+        fit: item.fit, meta: STICKER_META, startSeconds: item.start, maxSeconds: MAX_SECONDS,
+      }) : undefined;
+      await retryOnce(() => send(to, {
+        sticker: plain?.sticker ?? preview.sticker, isAnimated: true, width: 512, height: 512,
+      }), 'Envio do estúdio');
+    }
+    studioItem = undefined;
+    stats.stickers++;
+    log.ok('estúdio web enviou figurinha', withSound ? 'com som' : 'sem som');
+    return { withSound, to: request.kind === 'group' ? 'grupo' : 'conversa', notice };
+  } finally { studioSending = false; }
+}
+
 function startInbox(): void {
   if (!LOCAL_INBOX) return;
   inboxToken = loadOrCreateToken(DATA_DIR);
@@ -1975,8 +2189,11 @@ function showQr(qr: string): void {
   header(VERSION);
   lines(`${paint.bold('Conecte o WhatsApp do bot')}\n` +
     `No celular: Configurações › Aparelhos conectados › Conectar um aparelho\n` +
-    `e escaneie o QR abaixo ${paint.gray(`(ou abra http://localhost:${QR_PORT})`)}\n`);
-  qrcode.generate(qr, { small: true }, code => lines(code));
+    `e escaneie o QR abaixo. Página web: ${qrPageUrl(QR_PORT)}\n`);
+  qrcode.generate(qr, { small: true }, code => {
+    lines(code);
+    lines(`Página web: ${qrPageUrl(QR_PORT)}\n`);
+  });
 }
 
 async function connect(): Promise<void> {
@@ -2128,6 +2345,17 @@ if (problems.length) {
   process.exit(1);
 }
 status(false, 'conectando...');
+setQrStudio({
+  online: () => online,
+  load: loadStudio,
+  getLoaded: getStudioLoaded,
+  prepare: prepareStudio,
+  getPreview: studioPreview,
+  targets: async () => (await allGroups()).map(group => ({ id: group.id, name: plainName(group.subject) || 'grupo' })),
+  send: sendStudio,
+  onError: error => { reportError(error, 'estúdio web', { silent: true }); },
+});
+startQrPage(QR_PORT);
 startInbox();
 // Figurinha com som recebida: lê o áudio antes que o Baileys o descarte (necessário para o !video).
 installSoundStickerDecoder();
