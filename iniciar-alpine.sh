@@ -1,16 +1,77 @@
 #!/bin/sh
-# Instala as dependências com apk e liga o bot no Alpine Linux.
+# Instala o que falta e liga o bot em sistemas que usam apk (Alpine e derivados).
 # Uso: sh iniciar-alpine.sh [--so-preparar]
 set -eu
 cd "$(dirname "$0")"
-if [ ! -f /etc/alpine-release ]; then
-  printf 'Este inicializador é para Alpine Linux. Em outros sistemas, use iniciar-mac-linux.sh.\n' >&2
-  exit 1
+
+passo() { printf '\n>> %s\n' "$1"; }
+ok() { printf '   OK: %s\n' "$1"; }
+erro() { printf '\n%s\n' "$1" >&2; exit 1; }
+tem() { command -v "$1" >/dev/null 2>&1; }
+
+tem apk || erro 'Este inicializador precisa do gerenciador apk.'
+
+apk_instalar() {
+  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache "$@"
+  elif tem doas; then doas apk add --no-cache "$@"
+  elif tem sudo; then sudo apk add --no-cache "$@"
+  else erro 'Para instalar pacotes, rode como root ou instale doas/sudo.'; fi
+}
+
+printf '%s\n' '=============================================' '   Figurinhas com som para WhatsApp' '============================================='
+
+passo 'Conferindo o Node.js e o npm'
+versao_ok() { tem node && node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=12)?0:1)'; }
+if ! versao_ok || ! tem npm; then apk_instalar nodejs npm; fi
+versao_ok || erro 'Precisa de Node.js 22.12 ou mais novo. Atualize os pacotes do sistema ou instale uma versão compatível.'
+tem npm || erro 'O npm não foi encontrado. Instale o pacote npm com apk.'
+ok "Node.js $(node -v) e npm $(npm -v)"
+
+passo 'Conferindo o FFmpeg'
+ffmpeg_ok() {
+  tem ffmpeg && tem ffprobe || return 1
+  encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+  for encoder in libwebp_anim libwebp libopus libx264; do
+    printf '%s\n' "$encoders" | grep -q "[[:space:]]$encoder[[:space:]]" || return 1
+  done
+}
+if ! ffmpeg_ok; then apk_instalar ffmpeg; fi
+ffmpeg_ok || erro 'O FFmpeg precisa ter libwebp_anim, libwebp, libopus e libx264. Confira o pacote disponível no seu sistema.'
+ok 'FFmpeg completo'
+
+if ! tem yt-dlp; then
+  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache yt-dlp >/dev/null 2>&1 || true
+  elif tem doas; then doas apk add --no-cache yt-dlp >/dev/null 2>&1 || true
+  elif tem sudo; then sudo apk add --no-cache yt-dlp >/dev/null 2>&1 || true; fi
 fi
-if ! command -v bash >/dev/null 2>&1; then
-  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache bash
-  elif command -v doas >/dev/null 2>&1; then doas apk add --no-cache bash
-  elif command -v sudo >/dev/null 2>&1; then sudo apk add --no-cache bash
-  else printf 'Instale o bash como root: apk add bash\n' >&2; exit 1; fi
+if tem yt-dlp; then ok 'yt-dlp disponível'; else printf '%s\n' '   yt-dlp opcional não instalado: alguns links podem falhar.'; fi
+
+passo 'Instalando as dependências do bot'
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
+  npm ci --no-audit --no-fund
+  touch node_modules
 fi
-exec bash ./iniciar-mac-linux.sh "$@"
+ok 'dependências prontas'
+
+passo 'Conferindo a configuração (.env)'
+if [ ! -f .env ]; then
+  cp .env.example .env
+  if [ "${1:-}" != '--so-preparar' ] && [ -t 0 ]; then
+    printf '%s' '   Nome que vai aparecer nas figurinhas (Enter para "Criada por Dexter"): '
+    nome=''
+    IFS= read -r nome || true
+    if [ -n "$(printf '%s' "$nome" | tr -d ' ')" ]; then
+      node -e 'const fs=require("fs");fs.writeFileSync(".env",fs.readFileSync(".env","utf8").replace(/^STICKER_PACK_NAME=.*$/m,"STICKER_PACK_NAME="+process.argv[1]))' "$nome"
+    fi
+  fi
+  ok '.env criado (pode ser editado depois)'
+else
+  ok '.env já existe'
+fi
+
+if [ "${1:-}" = '--so-preparar' ]; then ok 'tudo pronto (o bot não foi ligado)'; exit 0; fi
+
+passo 'Ligando o bot'
+[ -f sessao/creds.json ] || printf '%s\n' '   Na primeira vez, abra http://localhost:3999 e escaneie o QR pelo WhatsApp do bot.'
+printf '%s\n' '   Para desligar, aperte Ctrl + C.'
+ABRIR_QR=true npm start --silent

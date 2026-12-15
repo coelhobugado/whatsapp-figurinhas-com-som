@@ -119,7 +119,7 @@ bash iniciar-mac-linux.sh
 
 Ele confere Node.js e FFmpeg (instala pelo Homebrew ou `apt` quando dá), instala as dependências, cria o `.env` e liga o bot.
 
-**Alpine Linux**
+**Alpine e derivados com `apk`**
 
 Na pasta do projeto, rode:
 
@@ -127,7 +127,7 @@ Na pasta do projeto, rode:
 sh iniciar-alpine.sh
 ```
 
-O script instala `bash` se faltar e usa `apk` para Node.js, npm e FFmpeg. O pacote opcional `yt-dlp` melhora o suporte a links. O repositório `community` do Alpine precisa estar habilitado para instalar FFmpeg e `yt-dlp`. Para preparar sem ligar o bot: `sh iniciar-alpine.sh --so-preparar`. É necessário Node.js 22.12 ou mais novo; se o pacote da sua versão do Alpine for antigo, atualize o Alpine.
+O script funciona em sistemas que usam `apk`, sem conferir nome ou versão da distribuição. Ele próprio instala Node.js, npm e FFmpeg pelo `apk`, prepara o `.env` e liga o bot; não precisa do inicializador de macOS/Linux nem de Bash. O pacote opcional `yt-dlp` melhora o suporte a links. O repositório que oferece FFmpeg e `yt-dlp` precisa estar habilitado. Para preparar sem ligar o bot: `sh iniciar-alpine.sh --so-preparar`. É necessário Node.js 22.12 ou mais novo; se os pacotes disponíveis forem antigos, atualize os pacotes ou instale uma versão compatível do Node.js.
 
 <a id="termux-android"></a>
 
