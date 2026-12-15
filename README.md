@@ -119,6 +119,16 @@ bash iniciar-mac-linux.sh
 
 Ele confere Node.js e FFmpeg (instala pelo Homebrew ou `apt` quando dá), instala as dependências, cria o `.env` e liga o bot.
 
+**Alpine Linux**
+
+Na pasta do projeto, rode:
+
+```sh
+sh iniciar-alpine.sh
+```
+
+O script instala `bash` se faltar e usa `apk` para Node.js, npm e FFmpeg. O pacote opcional `yt-dlp` melhora o suporte a links. O repositório `community` do Alpine precisa estar habilitado para instalar FFmpeg e `yt-dlp`. Para preparar sem ligar o bot: `sh iniciar-alpine.sh --so-preparar`. É necessário Node.js 22.12 ou mais novo; se o pacote da sua versão do Alpine for antigo, atualize o Alpine.
+
 <a id="termux-android"></a>
 
 **Termux (Android, sem computador)**
@@ -164,7 +174,7 @@ Na primeira vez aparece um **QR** no terminal e como imagem em **http://localhos
 
 ### Estúdio web
 
-Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador depois que o WhatsApp conectar. Antes da conexão, o estúdio não abre nem pede senha. Depois, ele pede a senha mostrada ao digitar `entrada` na janela do bot, inclusive em `localhost`. A página de arquivos continua em **http://localhost:3998** e dispensa senha apenas no próprio aparelho. O estúdio fica desligado por padrão e, sem configurar a faixa Wi-Fi abaixo, só abre no próprio aparelho.
+Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio**. Antes da conexão, aparece uma página de espera com o link do QR; ela atualiza sozinha quando o WhatsApp conectar. Depois, o estúdio pede a senha mostrada ao digitar `entrada` na janela do bot, inclusive em `localhost`. A página de arquivos continua em **http://localhost:3998** e dispensa senha apenas no próprio aparelho. O estúdio fica desligado por padrão e, sem configurar a faixa Wi-Fi abaixo, só abre no próprio aparelho.
 
 Para abrir no navegador de outros aparelhos do seu Wi-Fi, defina também `LOCAL_INBOX_LAN_CIDR=192.168.0.0/24` (ajuste a faixa à sua rede) e digite `entrada` na janela do bot: ela mostra o endereço do estúdio e a senha. Durante a vinculação, o QR fica na porta 3999 do celular e também pede essa senha fora do próprio celular; fecha após conectar. Uma faixa inválida é ignorada e a página continua local. No próprio celular, também é possível usar `PAIRING_NUMBER` para vincular por código.
 

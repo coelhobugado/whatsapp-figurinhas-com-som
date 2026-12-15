@@ -2016,7 +2016,7 @@ function startInbox(): void {
   if (!LOCAL_INBOX) return;
   inboxToken = loadOrCreateToken(DATA_DIR);
   const server = startLocalInbox({
-    port: LOCAL_INBOX_PORT, lanCidr: LOCAL_INBOX_LAN_CIDR, token: inboxToken, online: () => online, handle: sendInboxSticker,
+    port: LOCAL_INBOX_PORT, qrPort: QR_PORT, lanCidr: LOCAL_INBOX_LAN_CIDR, token: inboxToken, online: () => online, handle: sendInboxSticker,
     handleFile: sendInboxFile, maxFileBytes: MAX_INPUT_BYTES,
     studio: WEB_STUDIO ? { online: () => online, load: studio.load, getLoaded: studio.getLoaded,
       prepare: studio.prepare, getPreview: studio.getPreview, targets: studioTargets, send: sendStudio,

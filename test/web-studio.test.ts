@@ -94,11 +94,18 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
   const onPort = await freePort();
   const onBase = `http://127.0.0.1:${onPort}`;
   let connected = false;
-  const on = startLocalInbox({ ...settings, port: onPort, studio: { ...options, online: () => connected } });
+  const on = startLocalInbox({ ...settings, port: onPort, qrPort: 4999, studio: { ...options, online: () => connected } });
   await new Promise<void>(resolve => on.once('listening', resolve));
   try {
     assert.equal((on.address() as { address: string }).address, '127.0.0.1');
-    assert.equal((await fetch(onBase + '/estudio')).status, 503, 'sem WhatsApp, não serve a página nem pede senha');
+    const waiting = await fetch(onBase + '/estudio');
+    assert.equal(waiting.status, 503, 'sem WhatsApp, não serve o estúdio nem pede senha');
+    assert.match(waiting.headers.get('content-type') ?? '', /text\/html/);
+    const waitingHtml = await waiting.text();
+    assert.match(waitingHtml, /Conecte o WhatsApp para continuar/);
+    assert.match(waitingHtml, /href="http:\/\/127\.0\.0\.1:4999\/"/);
+    assert.match(waitingHtml, /http-equiv="refresh" content="5"/);
+    assert.doesNotMatch(waitingHtml, /senha-de-teste/);
     assert.equal((await fetch(onBase + '/estudio/estado')).status, 503);
     assert.ok(!(await (await fetch(onBase)).text()).includes('href="/estudio"'));
     connected = true;

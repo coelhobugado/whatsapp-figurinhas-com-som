@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { INBOX_PAGE } from './inbox-page.js';
 import { INBOX_AUTH_SCRIPT } from './inbox-auth-page.js';
 import { handleStudioRequest, studioPage, type StudioOptions } from './web-studio.js';
+import { studioWaitingPage } from './studio-waiting-page.js';
 
 export type InboxSticker = { webp: Buffer; audio?: Buffer; pack?: string; publisher?: string };
 export type InboxFile = { data: Buffer; name: string; type: string; fit: 'cortar' | 'inteiro' };
@@ -153,6 +154,7 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
 
 export type LocalInboxOptions = {
   port: number;
+  qrPort?: number;
   /** Faixa IPv4 que pode acessar a página pelo Wi-Fi, por exemplo 192.168.0.0/24. */
   lanCidr?: string;
   token: string;
@@ -203,7 +205,13 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
       return;
     }
     if (req.method === 'GET' && path === '/estudio' && options.studio) {
-      if (!options.studio.online()) { reply(503, { ok: false, erro: 'O WhatsApp ainda não conectou. Abra o estúdio depois da conexão.' }); return; }
+      if (!options.studio.online()) {
+        const qrUrl = new URL(`http://${req.headers.host ?? `localhost:${options.port}`}`);
+        qrUrl.port = String(options.qrPort ?? 3999);
+        qrUrl.pathname = '/';
+        studioWaitingPage(res, qrUrl.toString());
+        return;
+      }
       studioPage(res, INBOX_AUTH_SCRIPT);
       return;
     }
