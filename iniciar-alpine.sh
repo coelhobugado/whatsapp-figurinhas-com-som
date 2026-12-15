@@ -47,9 +47,12 @@ fi
 if tem yt-dlp; then ok 'yt-dlp disponível'; else printf '%s\n' '   yt-dlp opcional não instalado: alguns links podem falhar.'; fi
 
 passo 'Instalando as dependências do bot'
-if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
-  npm ci --no-audit --no-fund
-  touch node_modules
+# Mantém os binários opcionais do npm (como o esbuild), mas evita compilar canvas/sharp.
+# As mesmas opções valem se o atualizador precisar rodar npm ci depois de iniciar o bot.
+export npm_config_omit=peer npm_config_ignore_scripts=true
+if [ ! -f node_modules/.alpine-install-ok ] || [ package-lock.json -nt node_modules/.alpine-install-ok ]; then
+  npm ci --no-audit --no-fund --omit=peer --ignore-scripts
+  touch node_modules/.alpine-install-ok
 fi
 ok 'dependências prontas'
 

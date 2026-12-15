@@ -41,7 +41,7 @@ O usuário típico **não é programador**. Ele quer o bot funcionando e talvez 
   e liga o bot abrindo o QR no navegador. Se o Windows mostrar "O Windows protegeu o computador":
   **Mais informações › Executar assim mesmo**. Se disser que não achou o FFmpeg logo após instalar: fechar e abrir de novo.
 - **macOS/Linux:** `bash iniciar-mac-linux.sh` na pasta do projeto (usa Homebrew/apt quando possível).
-- **Alpine e derivados com `apk`:** `sh iniciar-alpine.sh` na pasta do projeto (independente do inicializador macOS/Linux e de Bash; detecta `apk` sem conferir nome ou versão do sistema). `--so-preparar` instala sem ligar o bot.
+- **Alpine e derivados com `apk`:** `sh iniciar-alpine.sh` na pasta do projeto (independente do inicializador macOS/Linux e de Bash; detecta `apk` sem conferir nome ou versão do sistema). Instala npm com `--omit=peer --ignore-scripts` para evitar a compilação de `canvas`/`sharp`; repete a instalação se uma tentativa falhou. `--so-preparar` instala sem ligar o bot.
 - Os dois aceitam um modo de teste que prepara tudo sem ligar o bot: `scripts/iniciar.ps1 -SoPreparar` / `bash iniciar-mac-linux.sh --so-preparar`.
 
 **Caminho manual (se o fácil falhar):**
