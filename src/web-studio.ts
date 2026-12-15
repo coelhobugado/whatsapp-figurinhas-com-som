@@ -176,7 +176,7 @@ export class StudioError extends Error {
 export function studioPage(res: ServerResponse, authScript = ''): void {
   res.writeHead(200, { ...NO_CACHE, 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY',
     'content-security-policy': "default-src 'self'; media-src 'self' blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
-  res.end(STUDIO_PAGE.replace('<script>', `${authScript}<script>`));
+  res.end(STUDIO_PAGE.replace('</head>', `${authScript}</head>`));
 }
 
 /** Rotas do estúdio; a entrada local confere Host, Origin e autorização antes de chamar. */

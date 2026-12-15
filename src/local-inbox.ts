@@ -168,6 +168,7 @@ export type LocalInboxOptions = {
 /** Liga a entrada local. Um pedido por vez (as figurinhas saem na ordem em que chegaram). */
 export function startLocalInbox(options: LocalInboxOptions): Server {
   const lanCidr = options.lanCidr && validLanCidr(options.lanCidr) ? options.lanCidr : undefined;
+  const studioSession = randomBytes(32).toString('base64url');
   let chain: Promise<unknown> = Promise.resolve();
   const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
     const job = chain.then(work);
@@ -197,12 +198,27 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
         'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
         'x-frame-options': 'DENY',
       });
-      res.end(INBOX_PAGE.replace('<!-- STUDIO_LINK -->', options.studio ? '<p><a href="/estudio">Criar figurinha a partir de um link</a></p>' : '')
+      res.end(INBOX_PAGE.replace('<!-- STUDIO_LINK -->', options.studio?.online() ? '<p><a href="/estudio">Criar figurinha a partir de um link</a></p>' : '')
         .replace('<script>', `${INBOX_AUTH_SCRIPT}<script>`));
       return;
     }
-    if (req.method === 'GET' && path === '/estudio' && options.studio) { studioPage(res, INBOX_AUTH_SCRIPT); return; }
-    if (!inboxAuthorized(req.headers, options.port, options.token, req.socket.remoteAddress, lanCidr)) {
+    if (req.method === 'GET' && path === '/estudio' && options.studio) {
+      if (!options.studio.online()) { reply(503, { ok: false, erro: 'O WhatsApp ainda não conectou. Abra o estúdio depois da conexão.' }); return; }
+      studioPage(res, INBOX_AUTH_SCRIPT);
+      return;
+    }
+    const studioApi = path.startsWith('/estudio/') && options.studio !== undefined;
+    if (studioApi && !options.studio?.online()) { reply(503, { ok: false, erro: 'O WhatsApp ainda não conectou.' }); return; }
+    if (studioApi && path === '/estudio/login' && req.method === 'POST') {
+      if (!sameToken(bearer(req.headers), options.token)) { reply(401, { ok: false, erro: 'Senha incorreta.' }); return; }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+        'set-cookie': `figurinhas-studio=${studioSession}; HttpOnly; SameSite=Strict; Path=/estudio` });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    const sessionCookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('figurinhas-studio='))?.slice('figurinhas-studio='.length);
+    if (!(studioApi ? sameToken(sessionCookie, studioSession) || sameToken(bearer(req.headers), options.token)
+      : inboxAuthorized(req.headers, options.port, options.token, req.socket.remoteAddress, lanCidr))) {
       reply(401, { ok: false, erro: 'Senha da entrada local errada. Veja com "entrada" na janela do bot.' });
       return;
     }

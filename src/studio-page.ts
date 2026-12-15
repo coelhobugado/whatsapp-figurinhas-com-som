@@ -100,5 +100,5 @@ byId('enviar').onclick=async()=>{
   try{const result=await request('/estudio/enviar',{id:current,kind,target});reset();status('Figurinha enviada '+(result.withSound?'com som':'sem som')+(result.notice?' · '+result.notice:''));byId('status').scrollIntoView({behavior:'smooth',block:'center'});}
   catch(error){status(error.message,true);}finally{button.disabled=false;}
 };
-destinations();
+studioReady.then(destinations);
 </script></main></body></html>`;

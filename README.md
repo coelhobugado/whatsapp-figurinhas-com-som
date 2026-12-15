@@ -164,9 +164,11 @@ Na primeira vez aparece um **QR** no terminal e como imagem em **http://localhos
 
 ### Estúdio web
 
-Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador. A página de arquivos continua em **http://localhost:3998**. O estúdio fica desligado por padrão e, sem configurar a faixa Wi-Fi abaixo, só abre no próprio aparelho.
+Para ligar o estúdio, coloque `LOCAL_INBOX=true` e `WEB_STUDIO=true` no `.env`, reinicie o bot e abra **http://localhost:3998/estudio** no próprio computador depois que o WhatsApp conectar. Antes da conexão, o estúdio não abre nem pede senha. Depois, ele pede a senha mostrada ao digitar `entrada` na janela do bot, inclusive em `localhost`. A página de arquivos continua em **http://localhost:3998** e dispensa senha apenas no próprio aparelho. O estúdio fica desligado por padrão e, sem configurar a faixa Wi-Fi abaixo, só abre no próprio aparelho.
 
-Para abrir no navegador de outros aparelhos do seu Wi-Fi, defina também `LOCAL_INBOX_LAN_CIDR=192.168.0.0/24` (ajuste a faixa à sua rede) e digite `entrada` na janela do bot: ela mostra o endereço do estúdio e a senha. O navegador pede a senha uma vez e a guarda nesse aparelho. Durante a vinculação, o QR fica na porta 3999 do celular e também pede essa senha fora do próprio celular; fecha após conectar. Uma faixa inválida é ignorada e a página continua local. No próprio celular, também é possível usar `PAIRING_NUMBER` para vincular por código.
+Para abrir no navegador de outros aparelhos do seu Wi-Fi, defina também `LOCAL_INBOX_LAN_CIDR=192.168.0.0/24` (ajuste a faixa à sua rede) e digite `entrada` na janela do bot: ela mostra o endereço do estúdio e a senha. Durante a vinculação, o QR fica na porta 3999 do celular e também pede essa senha fora do próprio celular; fecha após conectar. Uma faixa inválida é ignorada e a página continua local. No próprio celular, também é possível usar `PAIRING_NUMBER` para vincular por código.
+
+**Senha e sessão:** o bot cria a senha na primeira inicialização e a guarda em `dados/entrada-local.token`. Para vê-la, digite `entrada` no terminal onde o bot está rodando; o `.env` não contém essa senha. Digite-a no modal do estúdio. O navegador recebe apenas um cookie de sessão, válido enquanto aquela execução do bot estiver aberta; a senha não é gravada no navegador. Fechar uma aba ou atualizar a página mantém a sessão. Fechar o navegador normalmente encerra a sessão; navegadores configurados para restaurar a sessão anterior podem restaurá-la também. Reiniciar o bot invalida o cookie mesmo se o navegador restaurar as abas. Não compartilhe o arquivo da senha nem a pasta `dados/`.
 
 Cole um vídeo do YouTube, TikTok, Instagram ou X. Escolha o início e, se quiser, o fim do trecho; sem fim informado, são usados 10 segundos. Clique em **Carregar vídeo** para assistir ao trecho, depois em **Preparar prévia** para conferir a figurinha com o som. A figurinha é feita do arquivo original baixado, sem usar o MP4 menor da página como fonte. Só **Enviar figurinha** manda o resultado: para o próprio número do bot, para um número configurado em `LOCAL_INBOX_TO`/`ADMIN_NUMBERS` ou para um grupo ativo. A prévia vence após cinco minutos e não é enviada automaticamente.
 
@@ -186,7 +188,9 @@ Reabrindo o bot com a versão nova...
 Conferindo se há versão nova do bot...
 O bot já está na versão mais nova (v0.2.0).
 Bot conectado.
-``` A sessão do WhatsApp (`sessao/`) e o `.env` nunca são tocados.
+```
+
+A sessão do WhatsApp (`sessao/`) e o `.env` nunca são tocados.
 
 - **Baixou pelo ZIP**: ele baixa o pacote da versão nova (o `.tar.gz` anexado à release) e copia por cima. Se você mudou arquivos do código, desligue a atualização, senão as mudanças são substituídas.
 - **Baixou com `git clone`**: ele avança até a tag da versão mais nova (`git merge --ff-only`). Commits do `main` que ainda não viraram versão ficam de fora. Se você mudou arquivos do projeto ou tem commits que não estão no GitHub, ele não mexe em nada e só avisa no terminal.
@@ -356,7 +360,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `AUTH_DIR` | `./sessao` | Onde a sessão do WhatsApp é salva. |
 | `QR_PORT` | `3999` | Porta da página local do QR. |
 | `LOCAL_INBOX` | `false` | `true` liga a página para [mandar figurinhas do computador](#mandar-figurinhas-do-computador). |
-| `WEB_STUDIO` | `false` | `true`, junto com `LOCAL_INBOX=true`, liga o estúdio em `http://localhost:3998/estudio`. |
+| `WEB_STUDIO` | `false` | `true`, junto com `LOCAL_INBOX=true`, liga o estúdio em `http://localhost:3998/estudio`, com senha em qualquer aparelho. |
 | `LOCAL_INBOX_PORT` | `3998` | Porta dessa página (`127.0.0.1` por padrão). |
 | `LOCAL_INBOX_LAN_CIDR` | vazio | Opcional: libera o estúdio e a página do QR para a faixa IPv4 indicada, por exemplo `192.168.0.0/24`. Outros aparelhos precisam da senha mostrada em `entrada`. |
 | `LOCAL_INBOX_TO` | vazio | Número que recebe as figurinhas feitas por ela. Vazio: o 1º do `ADMIN_NUMBERS`, ou o próprio número do bot. |

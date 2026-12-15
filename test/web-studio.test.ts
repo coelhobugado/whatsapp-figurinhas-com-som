@@ -93,22 +93,47 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
 
   const onPort = await freePort();
   const onBase = `http://127.0.0.1:${onPort}`;
-  const on = startLocalInbox({ ...settings, port: onPort, studio: options });
+  let connected = false;
+  const on = startLocalInbox({ ...settings, port: onPort, studio: { ...options, online: () => connected } });
   await new Promise<void>(resolve => on.once('listening', resolve));
   try {
     assert.equal((on.address() as { address: string }).address, '127.0.0.1');
+    assert.equal((await fetch(onBase + '/estudio')).status, 503, 'sem WhatsApp, não serve a página nem pede senha');
+    assert.equal((await fetch(onBase + '/estudio/estado')).status, 503);
+    assert.ok(!(await (await fetch(onBase)).text()).includes('href="/estudio"'));
+    connected = true;
     const page = await fetch(onBase + '/estudio');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-security-policy') ?? '', /media-src 'self' blob:/);
-    assert.match(await page.text(), /async function authFetch/);
+    const studioHtml = await page.text();
+    assert.match(studioHtml, /async function authFetch/);
+    assert.match(studioHtml, /<dialog|createElement\('dialog'\)/);
+    assert.doesNotMatch(studioHtml, /window\.prompt\(/);
+    assert.match(studioHtml, /fetch\('\/estudio\/login'/);
+    assert.doesNotMatch(studioHtml, /localStorage\.setItem\(/);
+    assert.ok(studioHtml.indexOf('const studioReady') < studioHtml.indexOf('</head>'), 'pede senha antes de mostrar o estúdio');
     assert.ok((await (await fetch(onBase)).text()).includes('href="/estudio"'));
     assert.equal((await fetch(onBase + '/estudio/destinos')).status, 401);
-    const allowed = await fetch(onBase + '/estudio/destinos', { headers: { referer: onBase + '/estudio' } });
+    assert.equal((await fetch(onBase + '/estudio/destinos', { headers: { referer: onBase + '/estudio' } })).status, 401,
+      'o estúdio exige senha até no próprio aparelho');
+    assert.equal((await fetch(onBase + '/estudio/login', { method: 'POST', headers: { authorization: 'Bearer errada' } })).status, 401);
+    const login = await fetch(onBase + '/estudio/login', { method: 'POST', headers: { authorization: 'Bearer senha-de-teste' } });
+    assert.equal(login.status, 200);
+    const sessionCookie = login.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(sessionCookie?.startsWith('figurinhas-studio='));
+    if (!sessionCookie) throw new Error('Cookie de sessão ausente.');
+    assert.match(login.headers.get('set-cookie') ?? '', /HttpOnly; SameSite=Strict/);
+    assert.equal((await fetch(onBase + '/estudio/destinos', { headers: { cookie: sessionCookie } })).status, 200,
+      'a sessão do navegador autoriza novas abas sem digitar a senha');
+    const allowed = await fetch(onBase + '/estudio/destinos', { headers: { authorization: 'Bearer senha-de-teste' } });
     assert.equal(allowed.status, 200);
     assert.equal((await allowed.json() as { destinos: unknown[] }).destinos.length, 1);
     const foreign = await fetch(onBase + '/estudio/enviar', { method: 'POST', headers: {
       origin: 'https://site-qualquer.example', 'content-type': 'application/json',
     }, body: JSON.stringify({ id, kind: 'group', target: 'grupo@g.us' }) });
     assert.equal(foreign.status, 403);
+    connected = false;
+    assert.equal((await fetch(onBase + '/estudio')).status, 503, 'fecha o estúdio após desconectar');
+    assert.equal((await fetch(onBase + '/estudio/destinos', { headers: { authorization: 'Bearer senha-de-teste' } })).status, 503);
   } finally { await new Promise<void>(resolve => on.close(() => resolve())); }
 });

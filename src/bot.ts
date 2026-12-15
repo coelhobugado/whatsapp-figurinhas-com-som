@@ -2051,8 +2051,9 @@ function localInboxText(): string {
     row('Senha', inboxToken),
     row('Manda para', LOCAL_INBOX_TO ? `o número do LOCAL_INBOX_TO/ADMIN_NUMBERS (${LOCAL_INBOX_TO.slice(0, 4)}…)` : 'o próprio número do bot'),
     '',
-    LOCAL_INBOX_LAN_CIDR ? 'Outros aparelhos dessa rede precisam da senha acima para usar a página.'
-      : 'A página não pede senha (só abre neste computador). Extensões e programas usam o endereço e a senha.',
+    WEB_STUDIO ? 'O estúdio pede a senha acima em qualquer aparelho. A página de arquivos só dispensa senha neste aparelho.'
+      : LOCAL_INBOX_LAN_CIDR ? 'Outros aparelhos dessa rede precisam da senha acima para usar a página.'
+        : 'A página não pede senha (só abre neste computador). Extensões e programas usam o endereço e a senha.',
     'Não passe a senha para ninguém.',
   ].join('\n');
 }
