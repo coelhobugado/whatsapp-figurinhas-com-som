@@ -82,6 +82,9 @@ export function startQrPage(port: number, options: { open?: boolean; lanCidr?: s
 
 export function setQr(qr: string): void { state.qr = qr; state.connected = false; }
 
+/** Há um QR esperando para ser escaneado? */
+export const waitingForQr = (): boolean => !!state.qr;
+
 /** Marca como conectado e desliga a página pouco depois (a página mostra "Conectado"). */
 export function markConnected(): void {
   state.connected = true;

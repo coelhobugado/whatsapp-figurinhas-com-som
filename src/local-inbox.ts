@@ -155,6 +155,7 @@ function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
 export type LocalInboxOptions = {
   port: number;
   qrPort?: number;
+  waitingForQr?: () => boolean;
   /** Faixa IPv4 que pode acessar a página pelo Wi-Fi, por exemplo 192.168.0.0/24. */
   lanCidr?: string;
   token: string;
@@ -209,7 +210,7 @@ export function startLocalInbox(options: LocalInboxOptions): Server {
         const qrUrl = new URL(`http://${req.headers.host ?? `localhost:${options.port}`}`);
         qrUrl.port = String(options.qrPort ?? 3999);
         qrUrl.pathname = '/';
-        studioWaitingPage(res, qrUrl.toString());
+        studioWaitingPage(res, options.waitingForQr?.() ? qrUrl.toString() : undefined);
         return;
       }
       studioPage(res, INBOX_AUTH_SCRIPT);

@@ -94,7 +94,9 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
   const onPort = await freePort();
   const onBase = `http://127.0.0.1:${onPort}`;
   let connected = false;
-  const on = startLocalInbox({ ...settings, port: onPort, qrPort: 4999, studio: { ...options, online: () => connected } });
+  let qrPending = false;
+  const on = startLocalInbox({ ...settings, port: onPort, qrPort: 4999, waitingForQr: () => qrPending,
+    studio: { ...options, online: () => connected } });
   await new Promise<void>(resolve => on.once('listening', resolve));
   try {
     assert.equal((on.address() as { address: string }).address, '127.0.0.1');
@@ -102,13 +104,18 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
     assert.equal(waiting.status, 503, 'sem WhatsApp, não serve o estúdio nem pede senha');
     assert.match(waiting.headers.get('content-type') ?? '', /text\/html/);
     const waitingHtml = await waiting.text();
-    assert.match(waitingHtml, /Conecte o WhatsApp para continuar/);
-    assert.match(waitingHtml, /href="http:\/\/127\.0\.0\.1:4999\/"/);
+    assert.match(waitingHtml, /Conectando ao WhatsApp/);
+    assert.doesNotMatch(waitingHtml, /Abrir página do QR|href="http:\/\/127\.0\.0\.1:4999\/"/);
     assert.match(waitingHtml, /http-equiv="refresh" content="5"/);
     assert.doesNotMatch(waitingHtml, /senha-de-teste/);
+    qrPending = true;
+    const qrHtml = await (await fetch(onBase + '/estudio')).text();
+    assert.match(qrHtml, /Conecte o WhatsApp para continuar/);
+    assert.match(qrHtml, /href="http:\/\/127\.0\.0\.1:4999\/"/);
     assert.equal((await fetch(onBase + '/estudio/estado')).status, 503);
     assert.ok(!(await (await fetch(onBase)).text()).includes('href="/estudio"'));
     connected = true;
+    qrPending = false;
     const page = await fetch(onBase + '/estudio');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-security-policy') ?? '', /media-src 'self' blob:/);
@@ -141,6 +148,7 @@ test('entrada local só mostra o estúdio quando ligado e protege suas rotas', a
     assert.equal(foreign.status, 403);
     connected = false;
     assert.equal((await fetch(onBase + '/estudio')).status, 503, 'fecha o estúdio após desconectar');
+    assert.doesNotMatch(await (await fetch(onBase + '/estudio')).text(), /Abrir página do QR/);
     assert.equal((await fetch(onBase + '/estudio/destinos', { headers: { authorization: 'Bearer senha-de-teste' } })).status, 503);
   } finally { await new Promise<void>(resolve => on.close(() => resolve())); }
 });

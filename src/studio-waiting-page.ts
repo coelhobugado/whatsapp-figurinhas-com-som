@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 
-/** Tela exibida antes da vinculação; não contém a senha nem o QR do WhatsApp. */
-export function studioWaitingPage(res: ServerResponse, qrUrl: string): void {
+/** Tela de conexão; só oferece o QR quando ele está disponível. */
+export function studioWaitingPage(res: ServerResponse, qrUrl?: string): void {
   res.writeHead(503, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
@@ -31,10 +31,13 @@ export function studioWaitingPage(res: ServerResponse, qrUrl: string): void {
 </style></head><body><main>
 <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
 <span class="tag">Estúdio protegido</span>
-<h1>Conecte o WhatsApp para continuar</h1>
-<p>O estúdio abre depois que o bot estiver conectado ao WhatsApp.</p>
+${qrUrl ? `<h1>Conecte o WhatsApp para continuar</h1>
+<p>Há um QR esperando para vincular o bot.</p>
 <ol><li>Abra a página do QR no computador. Se ela pedir senha, use a mesma mostrada pelo comando <strong>entrada</strong> no terminal do bot.</li><li>No WhatsApp do número do bot, vá em <strong>Configurações › Aparelhos conectados › Conectar um aparelho</strong> e escaneie o código.</li></ol>
 <a href="${qrUrl}">Abrir página do QR</a>
-<p class="note">Esta página tenta abrir o estúdio automaticamente a cada 5 segundos. Se você usa o Termux no mesmo celular do WhatsApp, conecte por código com PAIRING_NUMBER.</p>
+<p class="note">Se você usa o Termux no mesmo celular do WhatsApp, conecte por código com PAIRING_NUMBER.</p>`
+    : `<h1>Conectando ao WhatsApp…</h1>
+<p>O estúdio abre sozinho em instantes quando a conexão voltar. Você pode deixar esta página aberta.</p>`}
+<p class="note">A conexão é verificada automaticamente a cada 5 segundos.</p>
 </main></body></html>`);
 }

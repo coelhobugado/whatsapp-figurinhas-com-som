@@ -12,9 +12,14 @@ tem() { command -v "$1" >/dev/null 2>&1; }
 tem apk || erro 'Este inicializador precisa do gerenciador apk.'
 
 apk_instalar() {
-  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache "$@"
-  elif tem doas; then doas apk add --no-cache "$@"
-  elif tem sudo; then sudo apk add --no-cache "$@"
+  if [ "$(id -u)" -eq 0 ]; then apk add --upgrade --no-cache "$@"
+  elif tem doas; then
+    if [ "${APK_SEM_PROMPT:-}" = 1 ]; then doas -n apk add --upgrade --no-cache "$@"
+    else doas apk add --upgrade --no-cache "$@"; fi
+  elif tem sudo; then
+    if [ "${APK_SEM_PROMPT:-}" = 1 ]; then sudo -n apk add --upgrade --no-cache "$@"
+    else sudo apk add --upgrade --no-cache "$@"; fi
+  elif [ "${APK_SEM_PROMPT:-}" = 1 ]; then return 1
   else erro 'Para instalar pacotes, rode como root ou instale doas/sudo.'; fi
 }
 
@@ -39,11 +44,7 @@ if ! ffmpeg_ok; then apk_instalar ffmpeg; fi
 ffmpeg_ok || erro 'O FFmpeg precisa ter libwebp_anim, libwebp, libopus e libx264. Confira o pacote disponível no seu sistema.'
 ok 'FFmpeg completo'
 
-if ! tem yt-dlp; then
-  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache yt-dlp >/dev/null 2>&1 || true
-  elif tem doas; then doas apk add --no-cache yt-dlp >/dev/null 2>&1 || true
-  elif tem sudo; then sudo apk add --no-cache yt-dlp >/dev/null 2>&1 || true; fi
-fi
+APK_SEM_PROMPT=1 apk_instalar yt-dlp >/dev/null 2>&1 || true
 if tem yt-dlp; then ok 'yt-dlp disponível'; else printf '%s\n' '   yt-dlp opcional não instalado: alguns links podem falhar.'; fi
 
 passo 'Instalando as dependências do bot'

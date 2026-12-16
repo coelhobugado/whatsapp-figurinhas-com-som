@@ -29,7 +29,7 @@ import { downloadFromLink, findLink, LinkError, PLATFORM_NAME, youtubeStart, typ
 import { FloodGuard, Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
 import { FairQueue, TimeoutError, withTimeout, type AddResult, type RefusalReason } from './queue.js';
-import { markConnected, setQr, startQrPage } from './qr-page.js';
+import { markConnected, setQr, startQrPage, waitingForQr } from './qr-page.js';
 import { createStudioController, studioTargetAllowed, StudioError, type StudioSendRequest, type StudioTarget } from './web-studio.js';
 import { InboxError, inLan, isWebp, loadOrCreateToken, startLocalInbox, validLanCidr, type InboxFile, type InboxResult, type InboxSticker } from './local-inbox.js';
 import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
@@ -2031,7 +2031,7 @@ function startInbox(): void {
   if (!LOCAL_INBOX) return;
   inboxToken = loadOrCreateToken(DATA_DIR);
   const server = startLocalInbox({
-    port: LOCAL_INBOX_PORT, qrPort: QR_PORT, lanCidr: LOCAL_INBOX_LAN_CIDR, token: inboxToken, online: () => online, handle: sendInboxSticker,
+    port: LOCAL_INBOX_PORT, qrPort: QR_PORT, waitingForQr, lanCidr: LOCAL_INBOX_LAN_CIDR, token: inboxToken, online: () => online, handle: sendInboxSticker,
     handleFile: sendInboxFile, maxFileBytes: MAX_INPUT_BYTES,
     studio: WEB_STUDIO ? { online: () => online, load: studio.load, getLoaded: studio.getLoaded,
       prepare: studio.prepare, getPreview: studio.getPreview, targets: studioTargets, send: sendStudio,
