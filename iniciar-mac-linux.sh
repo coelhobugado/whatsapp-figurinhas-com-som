@@ -9,12 +9,6 @@ passo() { printf '\n\033[36m>> %s\033[0m\n' "$1"; }
 ok() { printf '   \033[32mOK: %s\033[0m\n' "$1"; }
 erro() { printf '\n\033[31m%s\033[0m\n' "$1"; exit 1; }
 tem() { command -v "$1" >/dev/null 2>&1; }
-apk_instalar() {
-  if [ "$(id -u)" -eq 0 ]; then apk add --no-cache "$@"
-  elif tem doas; then doas apk add --no-cache "$@"
-  elif tem sudo; then sudo apk add --no-cache "$@"
-  else erro 'Para instalar pacotes no Alpine, rode como root ou instale o doas/sudo.'; fi
-}
 
 # Termux (Android): tem apt mas não tem sudo, e os pacotes se instalam com "pkg".
 termux() { [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; }
@@ -22,7 +16,6 @@ termux() { [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr 
 instalar() { # instalar <pacote-brew> <pacote-apt>
   if termux; then pkg install -y "$2"
   elif tem brew; then brew install "$1"
-  elif tem apk; then apk_instalar "$2"
   elif tem apt-get; then sudo apt-get update && sudo apt-get install -y "$2"
   elif tem dnf; then sudo dnf install -y "$2"
   else erro "Não sei instalar $1 neste sistema. Instale manualmente e rode de novo."; fi
@@ -37,13 +30,9 @@ versao_ok() { tem node && node -e 'const [a,b]=process.versions.node.split(".").
 if ! versao_ok; then
   if termux; then pkg install -y nodejs-lts
   elif tem brew; then brew install node; else
-    if tem apk; then apk_instalar nodejs npm
-    else erro "Precisa do Node.js 22.12 ou mais novo. Instale a versão LTS em https://nodejs.org (ou com nvm) e rode de novo."; fi
+    erro "Precisa do Node.js 22.12 ou mais novo. Instale a versão LTS em https://nodejs.org (ou com nvm) e rode de novo."
   fi
-  if ! versao_ok; then
-    if tem apk; then erro 'O Node.js do Alpine ainda é antigo. Atualize o Alpine para uma versão com Node.js 22.12 ou mais novo.'; fi
-    erro 'O Node.js instalado ainda é antigo. Instale a versão LTS em https://nodejs.org.'
-  fi
+  versao_ok || erro "O Node.js instalado ainda é antigo. Instale a versão LTS em https://nodejs.org."
 fi
 ok "Node.js $(node -v)"
 
@@ -71,18 +60,11 @@ ok 'FFmpeg completo'
 if ! tem yt-dlp; then
   if termux; then { pkg install -y python >/dev/null 2>&1 && pip install -q -U yt-dlp >/dev/null 2>&1; } || true
   elif tem brew; then brew install yt-dlp >/dev/null 2>&1 || true
-  elif tem apk; then
-    if [ "$(id -u)" -eq 0 ]; then apk add --no-cache yt-dlp >/dev/null 2>&1 || true
-    elif tem doas; then doas apk add --no-cache yt-dlp >/dev/null 2>&1 || true
-    elif tem sudo; then sudo apk add --no-cache yt-dlp >/dev/null 2>&1 || true; fi
   elif tem pipx; then pipx install yt-dlp >/dev/null 2>&1 || true; fi
 else
-  if ! tem apk; then
-    { yt-dlp -U || { tem brew && brew upgrade yt-dlp; } || { tem pipx && pipx upgrade yt-dlp; } || pip install -q -U yt-dlp; } >/dev/null 2>&1 || true
-  fi
+  { yt-dlp -U || { tem brew && brew upgrade yt-dlp; } || { tem pipx && pipx upgrade yt-dlp; } || pip install -q -U yt-dlp; } >/dev/null 2>&1 || true
 fi
-if tem yt-dlp; then ok 'yt-dlp disponível'; elif tem apk; then echo '   Sem o yt-dlp (opcional): instale com apk add yt-dlp para melhorar links do Instagram e YouTube.'
-else echo '   Sem o yt-dlp (opcional): links do Instagram e alguns do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
+if tem yt-dlp; then ok 'yt-dlp disponível'; else echo '   Sem o yt-dlp (opcional): links do Instagram e alguns do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
 
 passo 'Instalando as dependências do bot'
 if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
