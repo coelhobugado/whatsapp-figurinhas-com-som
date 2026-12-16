@@ -1,6 +1,7 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { availableParallelism, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /**
@@ -14,19 +15,38 @@ export class ConversionError extends Error {
 /** Falha interna de uma ferramenta (FFmpeg/ffprobe). A mensagem é técnica, só para o log. */
 export class ToolError extends Error {}
 
+/** O FFmpeg/ffprobe não está instalado (ou não está no PATH): não adianta tentar outro arquivo. */
+export class ToolMissingError extends ToolError {}
+
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
 
 export type RunResult = { stdout: string; stderr: string };
 
+/**
+ * Sinal de cancelamento do pedido em andamento (posto por `withTimeout` em src/queue.ts). Quando o pedido passa
+ * do tempo, os FFmpeg/ffprobe/yt-dlp dele são encerrados e nada mais é enviado: sem isso, o trabalho seguia
+ * rodando escondido, ocupando o computador além do MAX_PARALLEL.
+ */
+export const jobSignal = new AsyncLocalStorage<AbortSignal>();
+
+/** Erro de um pedido que já passou do tempo (ninguém mais espera o resultado). */
+export class CanceledError extends Error {}
+
+/** Para o trabalho de um pedido que já passou do tempo, antes de enviar alguma coisa. */
+export function stopIfCanceled(): void {
+  if (jobSignal.getStore()?.aborted) throw new CanceledError('O pedido passou do tempo e foi cancelado.');
+}
+
 /** Roda um executável sem shell, com tempo limite. */
 export function runFull(file: string, args: string[], timeoutMs = 60_000): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+    execFile(file, args, { timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal: jobSignal.getStore() },
       (error, stdout, stderr) => {
         if (!error) { resolve({ stdout, stderr }); return; }
+        if (error.name === 'AbortError') { reject(new CanceledError(`${file} encerrado: o pedido passou do tempo.`)); return; }
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === 'ENOENT') reject(new ToolError(`"${file}" não foi encontrado. Instale o FFmpeg e coloque-o no PATH.`));
+        if (code === 'ENOENT') reject(new ToolMissingError(`"${file}" não foi encontrado. Instale o FFmpeg e coloque-o no PATH.`));
         else if ((error as { killed?: boolean }).killed) reject(new ToolError(`${file} passou do tempo limite (${timeoutMs / 1000} s).`));
         else reject(new ToolError(`${file} falhou: ${String(stderr || error.message).trim().slice(-500)}`));
       });
@@ -36,25 +56,12 @@ export function runFull(file: string, args: string[], timeoutMs = 60_000): Promi
 export const ffmpeg = (args: string[], timeoutMs?: number) =>
   runFull(FFMPEG, ['-hide_banner', '-nostdin', '-y', ...args], timeoutMs);
 
-/** Executa tarefas com no máximo `limit` ao mesmo tempo, mantendo a ordem dos resultados. */
-export async function mapLimit<T, R>(items: T[], limit: number, work: (item: T, index: number) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) { const i = next++; results[i] = await work(items[i]!, i); }
-  });
-  await Promise.all(workers);
-  return results;
-}
-
-/** Quantos processos do FFmpeg rodar em paralelo (o encoder de WebP usa um núcleo cada). */
-export const PARALLEL = Math.max(1, Math.min(4, availableParallelism()));
-
 /** Cria uma pasta temporária, entrega para `work` e apaga tudo no final. */
 export async function withTempDir<T>(work: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'figurinha-som-'));
   try { return await work(dir); }
-  finally { await rm(dir, { recursive: true, force: true, maxRetries: 3 }); }
+  // Falha ao apagar (antivírus, arquivo ainda aberto no Windows) não pode esconder o erro real nem estragar um pedido que deu certo.
+  finally { await rm(dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); }
 }
 
 export type MediaInfo = { hasVideo: boolean; hasAudio: boolean; durationSec?: number; width?: number; height?: number; fps?: number };
@@ -65,7 +72,7 @@ export async function probe(path: string): Promise<MediaInfo> {
     out = (await runFull(FFPROBE, ['-v', 'error', '-show_entries',
       'format=duration:stream=codec_type,width,height,avg_frame_rate', '-of', 'json', path], 20_000)).stdout;
   } catch (error) {
-    if (error instanceof ToolError && /não foi encontrado/.test(error.message)) throw error;
+    if (error instanceof ToolMissingError || error instanceof CanceledError) throw error;
     throw new ConversionError('Não consegui ler esse arquivo. Ele pode estar corrompido ou num formato não suportado.', 'ARQUIVO-ILEGIVEL');
   }
   const data = JSON.parse(out) as {

@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { spawn } from 'node:child_process';
 import QRCode from 'qrcode';
 import { log } from './terminal.js';
-import { inLan, isLoopback, sameToken } from './local-inbox.js';
+import { checkCaller, isLoopback, sameToken } from './local-inbox.js';
 
 type State = { qr?: string; connected: boolean };
 const state: State = { connected: false };
@@ -60,21 +60,12 @@ export function startQrPage(port: number, options: { open?: boolean; lanCidr?: s
   if (options.open && !server) setTimeout(() => openInBrowser(`http://localhost:${port}`), 800);
   if (server) return;
   server = createServer(async (req, res) => {
-    if (options.lanCidr) {
-      const host = (req.headers.host ?? '').toLowerCase();
-      const hostIp = host.endsWith(`:${port}`) ? host.slice(0, -String(port).length - 1) : '';
-      const remote = req.socket.remoteAddress ?? '';
-      const local = isLoopback(remote);
-      if ((!local && !inLan(remote, options.lanCidr)) ||
-          (host !== `localhost:${port}` && host !== `127.0.0.1:${port}` && !inLan(hostIp, options.lanCidr))) {
-        res.writeHead(403); res.end(); return;
-      }
-      if (!local) {
-        if (!options.token || !qrPasswordValid(req.headers.authorization, options.token)) {
-          res.writeHead(401, { 'www-authenticate': 'Basic realm="QR do bot"', 'cache-control': 'no-store' });
-          res.end(); return;
-        }
-      }
+    // Mesma regra da entrada local: Host local (ou IP da faixa Wi-Fi), sem site de fora. Barra o DNS rebinding.
+    const remote = req.socket.remoteAddress;
+    if (checkCaller(req.headers, port, options.lanCidr, remote)) { res.writeHead(403); res.end(); return; }
+    if (options.lanCidr && !isLoopback(remote) && (!options.token || !qrPasswordValid(req.headers.authorization, options.token))) {
+      res.writeHead(401, { 'www-authenticate': 'Basic realm="QR do bot"', 'cache-control': 'no-store' });
+      res.end(); return;
     }
     if (req.url === '/estado') {
       const svg = state.qr ? await QRCode.toString(state.qr, { type: 'svg', margin: 1, errorCorrectionLevel: 'L' }) : undefined;

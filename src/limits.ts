@@ -91,6 +91,7 @@ export class FloodGuard {
 
   /** Registra um estouro do limite. Devolve até quando ficou pausado, se este estouro causou a pausa. */
   strike(key: string, now = Date.now()): number | undefined {
+    this.prune(now);
     if (this.pausedUntil(key, now) || this.pauseMs <= 0) return undefined;
     const recent = (this.strikesAt.get(key) ?? []).filter(t => t > now - this.windowMs);
     if (recent.length && now - recent[recent.length - 1]! < this.strikeGapMs) return undefined;
@@ -109,6 +110,13 @@ export class FloodGuard {
     if (until > now) return until;
     this.pausedUntilAt.delete(key);
     return undefined;
+  }
+
+  /** Com o bot ligado por dias, tira de vez faltas e pausas vencidas (senão as listas só crescem). */
+  private prune(now: number): void {
+    if (this.strikesAt.size + this.pausedUntilAt.size < 500) return;
+    for (const [key, times] of this.strikesAt) if ((times[times.length - 1] ?? 0) <= now - this.windowMs) this.strikesAt.delete(key);
+    for (const [key, until] of this.pausedUntilAt) if (until <= now) this.pausedUntilAt.delete(key);
   }
 
   /** Tira a pausa antes da hora (o dono ou um adm mandou !ativar). */

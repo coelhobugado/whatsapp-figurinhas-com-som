@@ -178,7 +178,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `"ffmpeg" não foi encontrado` | Não instalado ou fora do PATH | Instalar; no Windows fechar e reabrir o terminal; ou usar `FFMPEG_PATH` no `.env` |
 | `node` não reconhecido / erro de versão | Node ausente ou < 22.12 | Instalar Node LTS em nodejs.org |
 | QR não aparece | Terminal não desenha | Abrir http://localhost:3999 |
-| Bot não responde | Número não liberado, ou mensagem antiga (> 5 min) | Conferir `ALLOWED_NUMBERS`; rodar com `DEBUG=true` |
+| Bot não responde | Número não liberado, ou mensagem antiga (> 3 h, `MAX_MESSAGE_AGE_MINUTES`) | Conferir `ALLOWED_NUMBERS`; rodar com `DEBUG=true` |
 | `Outra cópia do bot abriu esta mesma sessão` | Dois bots abertos | Fechar o outro terminal |
 | `O celular desconectou o bot` | Sessão removida no celular | Apagar a pasta `sessao/` e escanear de novo |
 | `O WhatsApp recusou a conexão (403)` | Número possivelmente bloqueado | Não há conserto no código; usar outro número |

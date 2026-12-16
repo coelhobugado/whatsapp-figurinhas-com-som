@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ConversionError, ffmpeg, withTempDir } from './ffmpeg.js';
+import { CanceledError, ConversionError, ffmpeg, jobSignal, withTempDir } from './ffmpeg.js';
+import { withTimeout } from './queue.js';
 
 /**
  * Pega o vídeo de um link de TikTok, Instagram, YouTube ou X para virar figurinha (`!som <link>`, `!fig <link>`).
@@ -77,7 +78,6 @@ export function youtubeStart(url: string): number | undefined {
   return seconds || undefined;
 }
 
-/** O link foi encontrado, mas nenhuma fonte conseguiu o vídeo. Mensagem pronta para o usuário. */
 /** Problema com o link, com mensagem pronta para o usuário e um código curto para o registro de erros. */
 export class LinkError extends Error {
   constructor(message: string, readonly code = 'LINK') { super(message); }
@@ -94,14 +94,6 @@ type Candidate = {
   expectedBytes?: number;
 };
 type Source = { name: string; resolve: (link: string) => Promise<Candidate[]> };
-
-function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label}: tempo esgotado`)), ms);
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
 
 
 // ---------------------------------------------------------------- fontes por plataforma
@@ -193,9 +185,15 @@ export function isTruncated(bytes: number, expectedBytes: number | undefined): b
   return !!expectedBytes && bytes > 0 && bytes < expectedBytes * 0.5;
 }
 
+/** Junta o tempo do download ao cancelamento do pedido (que passou do tempo total). */
+function jobAware(signal: AbortSignal): AbortSignal {
+  const job = jobSignal.getStore();
+  return job ? AbortSignal.any([signal, job]) : signal;
+}
+
 /** Baixa um arquivo, desistindo se passar de `maxBytes`. */
 async function fetchLimited(c: Candidate, maxBytes: number): Promise<Buffer> {
-  const res = await fetch(c.url, { headers: { 'User-Agent': UA, ...c.headers }, redirect: 'follow', signal: AbortSignal.timeout(90_000) });
+  const res = await fetch(c.url, { headers: { 'User-Agent': UA, ...c.headers }, redirect: 'follow', signal: jobAware(AbortSignal.timeout(90_000)) });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   const type = res.headers.get('content-type') ?? '';
   if (/text\/html|application\/json/.test(type)) throw new Error(`resposta não é vídeo (${type})`);
@@ -235,8 +233,15 @@ async function fetchClip(c: Candidate, clip: LinkClip, maxBytes: number): Promis
   });
 }
 
-function hasYtDlp(): Promise<boolean> {
-  return new Promise(resolve => execFile(process.env.YTDLP_PATH || 'yt-dlp', ['--version'], { timeout: 10_000 }, error => resolve(!error)));
+let ytDlpFound: { ok: boolean; at: number } | undefined;
+
+/** O yt-dlp está instalado? Guarda a resposta (abrir o yt-dlp leva segundos no Windows); "não" vale só 10 min. */
+async function hasYtDlp(): Promise<boolean> {
+  if (ytDlpFound && (ytDlpFound.ok || Date.now() - ytDlpFound.at < 10 * 60_000)) return ytDlpFound.ok;
+  const ok = await new Promise<boolean>(resolve =>
+    execFile(process.env.YTDLP_PATH || 'yt-dlp', ['--version'], { timeout: 10_000, windowsHide: true }, error => resolve(!error)));
+  ytDlpFound = { ok, at: Date.now() };
+  return ok;
 }
 
 /** Reserva final: yt-dlp (se instalado). */
@@ -249,8 +254,12 @@ async function viaYtDlp(link: string, maxBytes: number, clip?: LinkClip): Promis
       ...(clip ? ['--download-sections', `*${clip.start}-${clip.start + clip.seconds}`, ...(clip.start > 0 ? ['--force-keyframes-at-cuts'] : [])] : []),
       '-o', join(dir, 'video.%(ext)s'), link];
     await new Promise<void>((resolve, reject) => execFile(process.env.YTDLP_PATH || 'yt-dlp', args,
-      { timeout: 180_000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 },
-      (error, _out, stderr) => error ? reject(new Error(String(stderr || error.message).trim().slice(-300))) : resolve()));
+      { timeout: 180_000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal: jobSignal.getStore() },
+      (error, _out, stderr) => {
+        if (!error) resolve();
+        else if (error.name === 'AbortError') reject(new CanceledError('yt-dlp encerrado: o pedido passou do tempo.'));
+        else reject(new Error(String(stderr || error.message).trim().slice(-300)));
+      }));
     const file = (await readdir(dir)).find(f => f.startsWith('video.') && !f.endsWith('.part'));
     if (!file) throw new TooBigError();
     return readFile(join(dir, file));
@@ -275,7 +284,7 @@ export async function downloadFromLink(link: FoundLink, options: LinkDownloadOpt
   for (const source of SOURCES[link.platform]) {
     let candidates: Candidate[];
     try {
-      candidates = await withTimeout(source.resolve(link.url), 45_000, source.name);
+      candidates = await withTimeout(() => source.resolve(link.url), 45_000, `${source.name}: tempo esgotado`);
       if (!candidates.length) throw new Error('nenhum vídeo no resultado');
     } catch (error) {
       if (error instanceof LinkError) { userError ??= error; continue; }

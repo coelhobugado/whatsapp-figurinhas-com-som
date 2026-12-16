@@ -4,7 +4,7 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { choppyNotice, formatTime, parseClip } from './commands.js';
+import { choppyNotice, clipLength, formatTime, parseClip } from './commands.js';
 import { createAnimatedSticker } from './convert.js';
 import { checkTools } from './ffmpeg.js';
 
@@ -23,7 +23,8 @@ const result = await createAnimatedSticker(await readFile(file), {
   withAudio: true,
   fit: args.includes('--inteiro') ? 'inteiro' : 'cortar',
   meta: { packName: process.env.STICKER_PACK_NAME ?? 'Criada por Dexter' },
-  startSeconds: clip?.start, maxSeconds: clip?.seconds,
+  // Igual ao bot com um vídeo enviado: sem fim de trecho, até 30 s com som.
+  startSeconds: clip?.start, maxSeconds: clipLength('som', true, clip?.seconds),
 });
 const name = basename(file, extname(file));
 await mkdir('saida', { recursive: true });

@@ -94,7 +94,8 @@ async function checkGit(root: string): Promise<UpdateCheck> {
   await git('fetch', '--quiet', '--tags');
   const head = await git('rev-parse', 'HEAD');
   // Versão mais nova publicada no ramo acompanhado. Commits depois dela ainda não são uma versão.
-  const tag = await git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '@{u}').catch(() => '');
+  // Tag com hífen (v1.2.0-beta.1) é pré-lançamento: os bots não se atualizam para ela (como no pacote do GitHub).
+  const tag = await git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '--exclude', 'v*-*', '@{u}').catch(() => '');
   if (!VERSION_TAG.test(tag)) return { status: 'skipped', reason: 'o projeto ainda não publicou nenhuma versão (tag "v1.2.3")' };
   const remote = await git('rev-parse', `${tag}^{commit}`);
   const behind = Number(await git('rev-list', '--count', `HEAD..${remote}`));

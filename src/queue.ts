@@ -7,6 +7,8 @@
  * - Limites: por pessoa, por conversa e no total, para ninguém travar o bot sozinho.
  * - Cada pedido tem um tempo máximo; erro ou demora num pedido não trava os outros.
  */
+import { jobSignal } from './ffmpeg.js';
+
 export type JobMeta = { id: string; chat: string; person: string };
 export type RefusalReason = 'pessoa' | 'conversa' | 'cheia' | 'repetido';
 export type AddResult =
@@ -106,7 +108,7 @@ export class FairQueue {
       const job = this.next();
       if (!job) break;
       this.running.set(job.meta.id, job.meta);
-      withTimeout(Promise.resolve().then(job.run), this.options.timeoutMs)
+      withTimeout(job.run, this.options.timeoutMs)
         .catch(error => this.options.onError?.(error, job.meta))
         .finally(() => {
           this.running.delete(job.meta.id);
@@ -126,10 +128,21 @@ export class FairQueue {
 
 export class TimeoutError extends Error {}
 
-export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+/**
+ * Roda `work` com tempo máximo. Ao estourar, rejeita com TimeoutError e cancela o trabalho: os processos
+ * (FFmpeg, yt-dlp) abertos por ele são encerrados e os envios dele param (`jobSignal` em src/ffmpeg.ts).
+ * Dentro de outro `withTimeout`, o cancelamento de fora também vale aqui.
+ */
+export function withTimeout<T>(work: () => Promise<T>, ms: number, message?: string): Promise<T> {
+  const controller = new AbortController();
+  const outer = jobSignal.getStore();
+  const signal = outer ? AbortSignal.any([outer, controller.signal]) : controller.signal;
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TimeoutError(`Passou de ${Math.round(ms / 1000)} s.`)), ms);
+    timer = setTimeout(() => {
+      reject(new TimeoutError(message ?? `Passou de ${Math.round(ms / 1000)} s.`));
+      controller.abort();
+    }, ms);
   });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([jobSignal.run(signal, () => Promise.resolve().then(work)), timeout]).finally(() => clearTimeout(timer));
 }

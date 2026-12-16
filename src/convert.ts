@@ -1,6 +1,6 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ConversionError, ffmpeg, mapLimit, PARALLEL, probe, ToolError, withTempDir } from './ffmpeg.js';
+import { ConversionError, ffmpeg, probe, ToolError, ToolMissingError, withTempDir } from './ffmpeg.js';
 import { addStickerMetadata, inspectWebp, type StickerMetadata } from './webp.js';
 
 /** Limites das figurinhas do WhatsApp (repositório oficial WhatsApp/stickers). */
@@ -68,7 +68,7 @@ export type StickerResult = {
   sticker: Buffer;
   animated: boolean;
   durationMs: number;
-  /** O vídeo era mais longo que 10 s e só o começo foi usado. */
+  /** O vídeo era mais longo que o limite (10 s, ou 30 s com som) e só o começo foi usado. */
   trimmed: boolean;
   /** Trecho usado, em segundos do vídeo de origem. */
   startSeconds?: number;
@@ -273,7 +273,17 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const t = performance.now();
     try { return await work(); } finally { options.onStep?.(step, performance.now() - t); }
   };
-  return withTempDir(async dir => {
+  // Se a imagem falhar, espera o áudio terminar antes de apagar a pasta (o FFmpeg dele ainda está com arquivos abertos)
+  // e não sobe um áudio que não vai ser usado.
+  let pendingAudio: Promise<unknown> | undefined;
+  let imageFailed = false;
+  return withTempDir(dir => makeSticker(dir).catch(async (error: unknown) => {
+    imageFailed = true;
+    await pendingAudio;
+    throw error;
+  }));
+
+  async function makeSticker(dir: string): Promise<StickerResult> {
     const source = join(dir, 'entrada'), base = join(dir, 'base.mkv');
     await writeFile(source, input);
     const info = await timed('analisar', () => probe(source));
@@ -297,11 +307,12 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const audioTask = options.withAudio && info.hasAudio
       ? timed('áudio', () => extractAudio(source, start, seconds, join(dir, 'audio.ogg'))).then(
         result => {
-          if (!result.silent) options.onAudio?.(result.audio);
+          if (!result.silent && !imageFailed) options.onAudio?.(result.audio);
           return { ...result, error: undefined };
         },
         (error: Error) => ({ audio: undefined, silent: false, error }))
       : undefined;
+    pendingAudio = audioTask;
 
     // 1. Intermediário: enquadrado em 512, no máximo 15 quadros/s, só o trecho escolhido.
     const baseFps = Math.min(15, Math.round(info.fps ?? 15)) || 15;
@@ -310,7 +321,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', framingFilter(fit, baseFps),
       '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv444p', base], 120_000)
       .catch((error: unknown) => {
-        throw error instanceof ToolError && !/não foi encontrado/.test(error.message)
+        throw error instanceof ToolError && !(error instanceof ToolMissingError)
           ? new ConversionError('Não consegui ler o vídeo. Ele pode estar corrompido ou num formato não suportado.', 'ARQUIVO-ILEGIVEL') : error;
       }));
     const baseInfo = await probe(base);
@@ -361,7 +372,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     }
     const sticker = chosen && withMetadata(await readFile(chosen.output), options.meta);
     const fps = chosen ? Math.min(LADDER[chosen.i]![0], baseFps) : baseFps;
-    if (!sticker) throw sound
+    if (!sticker) throw soundLength
       ? new ConversionError('Não consegui deixar a animação abaixo de 1 MB. Tente um trecho mais curto.', 'LIMITE-1MB')
       : new ConversionError('Não consegui deixar a animação abaixo de 500 KB. Tente um trecho mais curto.', 'LIMITE-500KB');
 
@@ -377,5 +388,5 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       soundOnly: sticker.length > MAX_ANIMATED_BYTES || seconds > MAX_SECONDS + 0.05,
       audio: audio?.audio, audioSilent: audio?.silent, audioError: audio?.error,
     };
-  });
+  }
 }

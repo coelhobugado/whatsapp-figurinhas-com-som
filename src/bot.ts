@@ -24,7 +24,7 @@ import {
   classifyError, DownloadError, errorFooter, ErrorLog, formatErrorDetail, formatErrorList, SendError, technicalText,
   type ErrorContext,
 } from './errors.js';
-import { checkTools, ConversionError, ffmpegVersion, ToolError } from './ffmpeg.js';
+import { CanceledError, checkTools, ConversionError, ffmpegVersion, stopIfCanceled, ToolError } from './ffmpeg.js';
 import { downloadFromLink, findLink, LinkError, PLATFORM_NAME, youtubeStart, type FoundLink, type LinkClip } from './link-download.js';
 import { FloodGuard, Pacer, RateLimiter } from './limits.js';
 import { PendingStore, slimMessage, type PendingJob } from './pending.js';
@@ -165,14 +165,13 @@ function firstTime(message: WAMessage): boolean {
   return true;
 }
 
-const isGroup = (jid: string | null | undefined) => !!jid?.endsWith('@g.us');
 /** Quem mandou, para os limites por pessoa (a mesma pessoa em grupos diferentes conta junto). */
 const personOf = (message: WAMessage) => message.key.fromMe ? 'eu' : (message.key.participant || message.key.remoteJid || '?');
 
 /** Telefone de quem mandou a mensagem, resolvendo o formato @lid quando preciso. */
 async function senderPhone(message: WAMessage): Promise<string | undefined> {
   const key = message.key;
-  const candidates = isGroup(key.remoteJid) ? [key.participantAlt, key.participant] : [key.remoteJidAlt, key.remoteJid];
+  const candidates = isGroupJid(key.remoteJid) ? [key.participantAlt, key.participant] : [key.remoteJidAlt, key.remoteJid];
   for (const jid of candidates) if (jid?.endsWith('@s.whatsapp.net')) return jidDecode(jid)?.user;
   const lid = candidates.find(jid => jid?.endsWith('@lid'));
   if (lid) {
@@ -247,7 +246,7 @@ async function who(message: WAMessage): Promise<string> {
     const phone = await senderPhone(message).catch(() => undefined);
     person = phone ? `${formatPhone(phone)}${name ? ` (${name})` : ''}` : name || 'contato';
   }
-  return isGroup(jid) ? `${paint.cyan(await groupName(jid!))} · ${person}` : person;
+  return isGroupJid(jid) ? `${paint.cyan(await groupName(jid!))} · ${person}` : person;
 }
 
 async function allowed(message: WAMessage): Promise<boolean> {
@@ -261,6 +260,7 @@ async function allowed(message: WAMessage): Promise<boolean> {
 /** Todo envio passa pelo Pacer: em rajadas, as mensagens saem no ritmo seguro, na ordem. */
 async function send(...args: Parameters<WASocket['sendMessage']>) {
   await pacer.wait();
+  stopIfCanceled();  // pedido que passou do tempo já recebeu o aviso de erro: não manda o resultado depois
   return socket.sendMessage(...args);
 }
 
@@ -355,6 +355,7 @@ async function trySoundSticker(message: WAMessage, media: { gif: boolean }, resu
   try {
     const sent = await retryOnce(async () => {
       await pacer.wait();
+      stopIfCanceled();
       // Na 1ª tentativa usa o áudio que já subiu durante a conversão; na 2ª sobe de novo.
       return sendSoundSticker(socket, message.key.remoteJid!, {
         sticker: result.sticker, audio: result.audio!, durationMs: result.durationMs, quoted: message,
@@ -364,6 +365,7 @@ async function trySoundSticker(message: WAMessage, media: { gif: boolean }, resu
     soundMemory.remember(sent.id, sent.audio);
     return { sent: true };
   } catch (error) {
+    if (error instanceof CanceledError) throw error;
     const { footer, code, ref } = reportError(new SendError(technicalText(error), { cause: error }), `${command} (envio com som)`,
       { context, code: 'SOM-RECUSADO', silent: true });
     return { sent: false, notice: `O WhatsApp recusou a versão com som, então mandei sem som. ${footer}`, issue: `${code} · ref ${ref}` };
@@ -422,7 +424,7 @@ async function handleSteal(job: PendingJob): Promise<void> {
   const context: ErrorContext = {
     comando: name,
     origem: source.audio ? 'figurinha com som' : source.animated ? 'figurinha animada' : 'figurinha',
-    conversa: isGroup(message.key.remoteJid) ? 'grupo' : 'privado',
+    conversa: isGroupJid(message.key.remoteJid) ? 'grupo' : 'privado',
   };
   void react(message, '⏳');
 
@@ -441,7 +443,7 @@ async function handleSteal(job: PendingJob): Promise<void> {
     const result: StickerResult = { sticker, animated: info.animated, durationMs: info.durationMs, trimmed: false, hasAudio: !!audio, audio };
     let withSound = false;
     if (audio) {
-      const sound = await trySoundSticker(message, { gif: false }, result, undefined, context);
+      const sound = await trySoundSticker(message, { gif: false }, result, undefined, context, 'vídeo', name);
       withSound = sound.sent;
       if (sound.notice) notices.push(sound.notice);
     }
@@ -454,7 +456,7 @@ async function handleSteal(job: PendingJob): Promise<void> {
   };
 
   try {
-    await withTimeout(work(), JOB_TIMEOUT_MS);
+    await withTimeout(work, JOB_TIMEOUT_MS);
   } catch (error) {
     stats.failures++;
     const { user, footer } = reportError(error, name, { actor, context });
@@ -477,7 +479,7 @@ async function handleExport(job: PendingJob, command: 'video' | 'foto'): Promise
   const context: ErrorContext = {
     comando: name,
     origem: source.audio ? 'figurinha com som' : source.animated ? 'figurinha animada' : 'figurinha',
-    conversa: isGroup(jid) ? 'grupo' : 'privado',
+    conversa: isGroupJid(jid) ? 'grupo' : 'privado',
     tentativa: job.attempts > 1 ? job.attempts : undefined,
   };
   void react(message, '⏳');
@@ -511,7 +513,7 @@ async function handleExport(job: PendingJob, command: 'video' | 'foto'): Promise
   };
 
   try {
-    await withTimeout(work(), JOB_TIMEOUT_MS);
+    await withTimeout(work, JOB_TIMEOUT_MS);
   } catch (error) {
     stats.failures++;
     const { user, footer } = reportError(error, name,
@@ -679,11 +681,12 @@ async function handleLinkedAudio({
   }
   if (!withSound) {
     if (media.kind === 'video' && result.soundOnly) {
+      const soundSeconds = result.clipSeconds ?? result.durationMs / 1000;
       result = await createAnimatedSticker(sourceInput, {
         fit, meta, maxSeconds: MAX_SECONDS,
         onStep: DEBUG ? (step, ms) => steps.push(`${step} ${Math.round(ms)}ms`) : undefined,
       });
-      if (linkedSound && !linkedSound.silent)
+      if (linkedSound && !linkedSound.silent && soundSeconds > MAX_SECONDS + 0.05)
         notices.push(`Sem som, o vídeo fica limitado a ${MAX_SECONDS} segundos.`);
     } else if (plainResult) {
       result = plainResult;
@@ -741,7 +744,7 @@ async function handle(job: PendingJob): Promise<void> {
     origem: linkedAudio ? `mídia + link ${link!.platform}`
       : media ? (media.gif ? 'gif' : media.kind === 'image' ? 'foto' : 'vídeo') : `link ${link!.platform}`,
     tamanhoKB: media ? Math.round(media.fileLength / 1024) || undefined : undefined,
-    conversa: isGroup(message.key.remoteJid) ? 'grupo' : 'privado',
+    conversa: isGroupJid(message.key.remoteJid) ? 'grupo' : 'privado',
     trecho: clip ? `${clip.start}s${clip.seconds ? `+${clip.seconds}s` : ''}` : undefined,
     tentativa: job.attempts > 1 ? job.attempts : undefined,
     atrasoMin: late ? Math.round(delayMs / 60_000) : undefined,
@@ -809,11 +812,12 @@ async function handle(job: PendingJob): Promise<void> {
     if (!withSound && result.soundOnly) {
       // Foi feita nos limites da figurinha com som (até 30 s, 1 MB) e o som não pôde ir: a figurinha comum só
       // aceita 10 s e 500 KB, então converte de novo nesses limites.
+      const soundSeconds = result.clipSeconds ?? result.durationMs / 1000;
       result = await createAnimatedSticker(input, {
         fit, meta, startSeconds: (clip?.start ?? 0) - startOffset, maxSeconds: Math.min(clipSeconds, MAX_SECONDS),
       });
       if (expired) return;
-      if (clipSeconds > MAX_SECONDS) notices.push(`Sem som a figurinha vai só até ${MAX_SECONDS} segundos.`);
+      if (soundSeconds > MAX_SECONDS + 0.05) notices.push(`Sem som a figurinha vai só até ${MAX_SECONDS} segundos.`);
     }
     if (!withSound) await sendPlainSticker(message, result);
     const choppy = choppyNotice(result, startOffset);
@@ -832,7 +836,7 @@ async function handle(job: PendingJob): Promise<void> {
   };
 
   try {
-    await withTimeout(work(), JOB_TIMEOUT_MS);
+    await withTimeout(work, JOB_TIMEOUT_MS);
   } catch (error) {
     if (error instanceof TimeoutError) expired = true;
     stats.failures++;
@@ -899,8 +903,16 @@ function resumePending(): void {
 type UpdateOutcome = Exclude<UpdateCheck, { status: 'available' }>
   | { status: 'updated'; from: string; to: string; dependencies: boolean };
 
+/** Atualização em andamento (conferindo ou instalando): um !atualizar no meio não instala duas vezes. */
+let updateRun: Promise<UpdateOutcome> | undefined;
+
 /** Confere o GitHub e, se houver versão nova, espera os pedidos em andamento e instala. */
-async function runUpdate(): Promise<UpdateOutcome> {
+function runUpdate(): Promise<UpdateOutcome> {
+  updateRun ??= checkAndInstall().finally(() => { updateRun = undefined; });
+  return updateRun;
+}
+
+async function checkAndInstall(): Promise<UpdateOutcome> {
   let check: UpdateCheck;
   try { check = await checkForUpdate(); }
   catch (error) { return { status: 'skipped', reason: `não consegui conferir agora (${error instanceof Error ? error.message : String(error)})` }; }
@@ -974,7 +986,7 @@ async function updateAtStartup(): Promise<void> {
 function scheduleUpdates(): void {
   if (updateTimer) return;
   const tick = async () => {
-    if (updating || stopping) return;
+    if (updating || stopping || updateRun) return;
     if (!autoUpdate) {
       const check = await checkForUpdate().catch(() => undefined);
       if (check?.status === 'available' && check.plan.latest !== announcedVersion) {
@@ -1008,7 +1020,7 @@ async function updateAction(action: UpdateAction, say: (text: string) => Promise
       (saved ? '' : '\n(Não consegui gravar no arquivo .env, então isso vale só até o bot reiniciar.)'));
     return;
   }
-  if (updating) { await say('Já estou me atualizando. Volto em instantes.'); return; }
+  if (updating || updateRun) { await say('Já estou conferindo ou instalando uma atualização. Volto em instantes.'); return; }
   await mark('⏳');
   const outcome = await runUpdate();
   if (outcome.status === 'updated') {
@@ -1110,7 +1122,7 @@ function logArrival(type: string, message: WAMessage): void {
   if (!content || (message.key.fromMe && !command)) return;
   const kinds = Object.keys(content).filter(k => k !== 'messageContextInfo').map(k => k.replace(/Message$/, '')).join(', ');
   const age = message.messageTimestamp ? Math.round(Date.now() / 1000 - Number(message.messageTimestamp)) : undefined;
-  log.debug(`chegou ${command ? commandName(command) : 'mensagem'} · ${kinds} · ${isGroup(message.key.remoteJid) ? 'grupo' : 'privado'}` +
+  log.debug(`chegou ${command ? commandName(command) : 'mensagem'} · ${kinds} · ${isGroupJid(message.key.remoteJid) ? 'grupo' : 'privado'}` +
     `${message.key.fromMe ? ' · do número do bot' : ''}${age !== undefined ? ` · há ${formatAge(Math.max(0, age))}` : ''}${type === 'append' ? ' · append' : ''}`);
 }
 
@@ -1334,10 +1346,10 @@ const pollMenus = new PollMenus();
 const botIds = () => [socket.user?.id, socket.user?.lid].filter((id): id is string => !!id);
 const short = (text: string, max: number) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
-/** Manda uma enquete de uma escolha e guarda o que cada opção faz. O nome da enquete leva o painel (até 255 letras). */
 /** Último painel de cada tipo em cada conversa ("conversa|tipo|grupo"): ao mandar outro, o anterior é apagado. */
 const livePanels = new Map<string, WAMessage['key']>();
 
+/** Manda uma enquete de uma escolha e guarda o que cada opção faz. O nome da enquete leva o painel (até 255 letras). */
 async function sendPollMenu(chat: string, name: string, menu: Omit<PollMenu, 'chat' | 'secret' | 'createdAt'>, quoted?: WAMessage): Promise<boolean> {
   // O WhatsApp não entrega enquete com menos de 2 opções (e não avisa): completa com "Fechar".
   if (menu.options.length < 2) menu = { ...menu, options: [...menu.options, { label: '✖️ Fechar', action: 'fechar' }] };
@@ -1949,9 +1961,13 @@ async function sendInboxMoving(file: InboxFile): Promise<InboxResult> {
 const studio = createStudioController(queue, STICKER_META, JOB_TIMEOUT_MS);
 let studioSending = false;
 
+/** Destinos do estúdio além do próprio número: LOCAL_INBOX_TO/ADMIN_NUMBERS e os grupos ativos. */
+const studioNumbers = () => [...new Set([LOCAL_INBOX_TO, ...ADMIN_LIST].filter((n): n is string => !!n))];
+const activeGroupList = async () => (await allGroups()).filter(group => groups.get(group.id).state === 'ativo');
+
 async function studioTargets(): Promise<StudioTarget[]> {
-  const numbers = [...new Set([LOCAL_INBOX_TO, ...ADMIN_LIST].filter((n): n is string => !!n))];
-  const activeGroups = (await allGroups()).filter(group => groups.get(group.id).state === 'ativo');
+  const numbers = studioNumbers();
+  const activeGroups = await activeGroupList();
   return [
     ...numbers.map(number => ({ id: `number:${number}`, name: `Contato autorizado · final ${number.slice(-4)}` })),
     ...activeGroups.map(group => ({ id: `group:${group.id}`, name: `Grupo: ${plainName(group.subject) || 'sem nome'}` })),
@@ -1960,14 +1976,13 @@ async function studioTargets(): Promise<StudioTarget[]> {
 
 async function studioDestination(request: StudioSendRequest): Promise<string> {
   if (request.kind === 'own') return jidNormalizedUser(socket.user?.id ?? '');
-  const activeGroups = request.kind === 'group'
-    ? (await allGroups()).filter(group => groups.get(group.id).state === 'ativo').map(group => group.id) : [];
-  if (!studioTargetAllowed(request, [LOCAL_INBOX_TO, ...ADMIN_LIST].filter((n): n is string => !!n), activeGroups))
+  const activeGroups = request.kind === 'group' ? (await activeGroupList()).map(group => group.id) : [];
+  if (!studioTargetAllowed(request, studioNumbers(), activeGroups))
     throw new StudioError('Esse destino não está autorizado ou o grupo foi silenciado.', 403);
   if (request.kind === 'group') return request.target!;
   const digits = request.target!;
-  const found = (await socket.onWhatsApp(...phoneVariants(digits)))?.find(item => item.exists);
-  if (!found) throw new StudioError('Não achei esse número no WhatsApp.');
+  const found = (await socket.onWhatsApp(...phoneVariants(digits)).catch(() => undefined))?.find(item => item.exists);
+  if (!found) throw new StudioError('Não achei esse número no WhatsApp. Confira a internet e tente de novo.');
   return found.jid;
 }
 
@@ -1999,7 +2014,7 @@ async function sendStudio(request: StudioSendRequest): Promise<{ withSound: bool
     if (!withSound) {
       const needsPlain = preview.sticker.length > MAX_ANIMATED_BYTES || preview.durationMs > MAX_SECONDS * 1000;
       const plain = needsPlain ? await createAnimatedSticker(item.source, {
-        fit: item.fit, meta: STICKER_META, startSeconds: item.start, maxSeconds: MAX_SECONDS,
+        fit: item.fit, meta: STICKER_META, startSeconds: item.start, maxSeconds: Math.min(item.seconds, MAX_SECONDS),
       }) : undefined;
       await retryOnce(() => send(to, {
         sticker: plain?.sticker ?? preview.sticker, isAnimated: true, width: 512, height: 512,
@@ -2045,7 +2060,7 @@ function localInboxText(): string {
     : 'Entrada local desligada. Para ligar: LOCAL_INBOX=true no .env e abra o bot de novo.';
   const lanUrl = lanInboxUrl();
   return [
-    row('Página', lanUrl ? `${lanUrl}/estudio  (estúdio na rede)` : LOCAL_INBOX_LAN_CIDR
+    row('Página', lanUrl ? (WEB_STUDIO ? `${lanUrl}/estudio  (estúdio na rede)` : `${lanUrl}  (arraste fotos, vídeos e figurinhas)`) : LOCAL_INBOX_LAN_CIDR
       ? `porta ${LOCAL_INBOX_PORT} na rede ${LOCAL_INBOX_LAN_CIDR}` : `http://localhost:${LOCAL_INBOX_PORT}  (arraste fotos, vídeos e figurinhas)`),
     row('Endereço', `http://127.0.0.1:${LOCAL_INBOX_PORT}  (para extensões e programas)`),
     row('Senha', inboxToken),
@@ -2070,6 +2085,17 @@ function showQr(qr: string): void {
     `No celular: Configurações › Aparelhos conectados › Conectar um aparelho\n` +
     `e escaneie o QR abaixo ${paint.gray(`(ou abra http://localhost:${QR_PORT})`)}\n`);
   qrcode.generate(qr, { small: true }, code => lines(code));
+}
+
+/** Tenta conectar de novo depois de `delay`; se a tentativa falhar, agenda outra (o bot não fica fora do ar para sempre). */
+function reconnectLater(delay: number): void {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    connect().catch(error => {
+      logError('falha ao reconectar', error, technicalText(error));
+      if (!stopping) reconnectLater(Math.min(60_000, 1000 * 2 ** Math.min(reconnectAttempt++, 6)));
+    });
+  }, delay);
 }
 
 async function connect(): Promise<void> {
@@ -2130,8 +2156,7 @@ async function connect(): Promise<void> {
       else if (status !== DisconnectReason.restartRequired)
         log.warn(`conexão caiu · tentando de novo em ${seconds(delay)}`,
           reconnectAttempt > 3 ? 'confira a internet; o que chegar nesse tempo será respondido quando voltar' : undefined);
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => { connect().catch(error => logError('falha ao reconectar', error, technicalText(error))); }, delay);
+      reconnectLater(delay);
     }
   });
   // Grupos: o bot entrou num grupo novo (alguém o adicionou, ou !entrar), mudou nome/adms, ou saiu.

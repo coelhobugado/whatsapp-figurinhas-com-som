@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ConversionError, ToolError } from './ffmpeg.js';
+import { CanceledError, ConversionError, ToolError, ToolMissingError } from './ffmpeg.js';
 import { LinkError } from './link-download.js';
 import { TimeoutError } from './queue.js';
 
@@ -46,12 +46,12 @@ export function classifyError(error: unknown): ClassifiedError {
   if (error instanceof ConversionError) return { code: error.code, user: `Não consegui criar a figurinha: ${error.message}` };
   if (error instanceof LinkError) return { code: error.code, user: error.message };
   if (error instanceof DownloadError) return { code: 'WA-DOWNLOAD', user: 'Não consegui baixar o arquivo do WhatsApp (ele pode ter expirado). Reenvie e tente de novo.' };
-  if (error instanceof TimeoutError) return { code: 'DEMOROU', user: 'Demorou demais para processar. Tente um vídeo mais curto ou mais leve.' };
+  if (error instanceof TimeoutError || error instanceof CanceledError) return { code: 'DEMOROU', user: 'Demorou demais para processar. Tente um vídeo mais curto ou mais leve.' };
   if (codes.includes('ENOSPC')) return { code: 'DISCO-CHEIO', user: 'O computador do bot está sem espaço livre. Avise quem cuida dele.' };
   if (codes.includes('ENOMEM') || /out of memory|allocation failed/i.test(text))
     return { code: 'MEMORIA', user: 'O computador do bot ficou sem memória. Tente um vídeo menor.' };
   if (error instanceof ToolError) {
-    if (/não foi encontrado/.test(error.message)) return { code: 'FFMPEG-FALTA', user: 'O bot está sem o FFmpeg instalado. Avise quem cuida dele.' };
+    if (error instanceof ToolMissingError) return { code: 'FFMPEG-FALTA', user: 'O bot está sem o FFmpeg instalado. Avise quem cuida dele.' };
     if (/tempo limite/.test(error.message)) return { code: 'FFMPEG-TEMPO', user: 'A conversão demorou demais. Tente um vídeo mais curto ou mais leve.' };
     return { code: 'FFMPEG', user: 'O conversor falhou com esse arquivo. Tente outro vídeo.' };
   }

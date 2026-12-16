@@ -53,7 +53,7 @@ const MAX_REQUEST_BYTES = 4096;
 const NO_CACHE = { 'cache-control': 'no-store' };
 const PREVIEW_MS = 5 * 60_000;
 
-export type StudioItem = { preview: StudioPreview; source: Buffer; start: number; fit: 'cortar' | 'inteiro'; created: number };
+export type StudioItem = { preview: StudioPreview; source: Buffer; start: number; seconds: number; fit: 'cortar' | 'inteiro'; created: number };
 export type StudioController = Pick<StudioOptions, 'load' | 'getLoaded' | 'prepare' | 'getPreview'> & {
   getItem(id: string): StudioItem | undefined;
   discard(id: string): void;
@@ -65,6 +65,8 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
   let loaded: (StudioLoaded & { key: string; source: Buffer; start: number; seconds: number; fit: 'cortar' | 'inteiro'; created: number }) | undefined;
   let item: StudioItem | undefined;
   let processing = false;
+  // Um pedido que estourou o tempo continua rodando; a geração impede que ele apague um pedido mais novo.
+  let generation = 0;
   const key = (r: StudioRequest) => JSON.stringify([r.link.trim(), r.start?.trim() ?? '', r.end?.trim() ?? '', r.mode, r.fit]);
   const getLoaded = (id: string) => {
     if (loaded && Date.now() - loaded.created > PREVIEW_MS) loaded = undefined;
@@ -81,13 +83,14 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
       return await new Promise<T>((resolve, reject) => {
         const id = `estudio-${name}-${randomBytes(8).toString('hex')}`;
         const added = queue.add({ id, chat: 'estudio-web', person: 'estudio-web' }, async () => {
-          try { resolve(await withTimeout(work(), timeoutMs - 5000)); } catch (error) { reject(error); }
+          try { resolve(await withTimeout(work, timeoutMs - 5000)); } catch (error) { reject(error); }
         });
         if (added.status === 'refused') reject(new StudioError('A fila está cheia. Tente de novo em instantes.', 429));
       });
     } finally { processing = false; }
   };
   const load = (request: StudioRequest) => queued('carregar', async () => {
+    const mine = ++generation;
     loaded = undefined;
     item = undefined;
     try {
@@ -121,10 +124,11 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
           throw new StudioError('Não consegui preparar o trecho para o navegador. Tente outro link ou trecho.');
         return { data, durationMs };
       });
-      loaded = { id: randomBytes(16).toString('hex'), video: video.data, durationMs: video.durationMs,
+      const result = { id: randomBytes(16).toString('hex'), video: video.data, durationMs: video.durationMs,
         title: downloaded.title, notice: requested !== undefined && requested > seconds ? `Usei ${seconds} s: esse é o limite para esta figurinha.` : undefined,
         key: key(request), source: downloaded.buffer, start: localStart, seconds, fit: request.fit, created: Date.now() };
-      return loaded;
+      if (mine === generation) loaded = result;
+      return result;
     } catch (error) {
       log.fail('estúdio: falha ao carregar vídeo', error instanceof Error ? error.message : String(error));
       if (error instanceof ConversionError || error instanceof LinkError) throw new StudioError(error.message);
@@ -132,6 +136,7 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
     }
   });
   const prepare = (request: StudioRequest) => queued('preparar', async () => {
+    const mine = ++generation;
     item = undefined;
     const source = request.loadedId && getLoaded(request.loadedId);
     if (!source || source.key !== key(request)) throw new StudioError('Carregue o vídeo e confira o trecho antes de preparar a figurinha.');
@@ -141,11 +146,11 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
         startSeconds: source.start, maxSeconds: source.seconds });
       const audio = request.mode === 'som' && result.audio && !result.audioSilent ? result.audio : undefined;
       if (!audio && result.soundOnly) result = await createAnimatedSticker(source.source, { fit: source.fit, meta,
-        startSeconds: source.start, maxSeconds: MAX_SECONDS });
+        startSeconds: source.start, maxSeconds: Math.min(source.seconds, MAX_SECONDS) });
       const preview: StudioPreview = { id: randomBytes(16).toString('hex'), sticker: result.sticker, audio,
         video: (await stickerToVideo(result.sticker, { audio })).video, durationMs: result.durationMs,
         title: source.title, notice: request.mode === 'som' && !audio ? 'Esse trecho saiu sem áudio utilizável.' : source.notice };
-      item = { preview, source: source.source, start: source.start, fit: source.fit, created: Date.now() };
+      if (mine === generation) item = { preview, source: source.source, start: source.start, seconds: source.seconds, fit: source.fit, created: Date.now() };
       return preview;
     } catch (error) {
       if (error instanceof ConversionError || error instanceof LinkError) throw new StudioError(error.message);

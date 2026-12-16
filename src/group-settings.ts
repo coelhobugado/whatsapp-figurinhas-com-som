@@ -115,7 +115,6 @@ export class GroupSettings {
     return this.groups.get(jid) ?? { state: this.initialized ? this.newGroups : 'ativo' };
   }
 
-  has(jid: string): boolean { return this.groups.has(jid); }
 
   /** Registra um grupo que apareceu agora (com o estado dos grupos novos). Devolve true se era novo. */
   ensure(jid: string): boolean {

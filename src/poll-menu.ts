@@ -54,7 +54,6 @@ export class PollMenus {
     for (const [key, old] of this.menus) if (now - old.createdAt > this.keepMs || this.menus.size > this.max) this.menus.delete(key);
   }
 
-  get size(): number { return this.menus.size; }
 
   /**
    * Lê um voto (mensagem com pollUpdateMessage). `creators` são os ids do bot (número e @lid);

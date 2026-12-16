@@ -8,7 +8,7 @@ import { createAnimatedSticker } from '../src/convert.js';
 import {
   classifyError, DownloadError, ErrorLog, formatErrorDetail, formatErrorList, SendError,
 } from '../src/errors.js';
-import { ConversionError, ToolError } from '../src/ffmpeg.js';
+import { CanceledError, ConversionError, ToolError, ToolMissingError } from '../src/ffmpeg.js';
 import { Pacer, RateLimiter } from '../src/limits.js';
 import { LinkError } from '../src/link-download.js';
 import { PendingStore, slimMessage, type PendingJob } from '../src/pending.js';
@@ -29,9 +29,10 @@ test('cada tipo de erro vira um código curto e uma mensagem amigável', () => {
     [new LinkError('Esse TikTok é um post de fotos.', 'LINK-FOTOS'), 'LINK-FOTOS'],
     [new DownloadError('403'), 'WA-DOWNLOAD'],
     [new TimeoutError('Passou de 180 s.'), 'DEMOROU'],
+    [new CanceledError('O pedido passou do tempo e foi cancelado.'), 'DEMOROU'],
     [errno('ENOSPC'), 'DISCO-CHEIO'],
     [errno('ENOMEM'), 'MEMORIA'],
-    [new ToolError('"ffmpeg" não foi encontrado.'), 'FFMPEG-FALTA'],
+    [new ToolMissingError('"ffmpeg" não foi encontrado.'), 'FFMPEG-FALTA'],
     [new ToolError('ffmpeg passou do tempo limite (60 s).'), 'FFMPEG-TEMPO'],
     [new ToolError('ffmpeg falhou: Invalid data'), 'FFMPEG'],
     [new SendError('falhou', { cause: errno('ECONNRESET') }), 'ENVIO-REDE'],

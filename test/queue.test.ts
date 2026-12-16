@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { jobSignal } from '../src/ffmpeg.js';
 import { FairQueue, TimeoutError, withTimeout, type JobMeta } from '../src/queue.js';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -69,7 +70,11 @@ test('erro ou demora num pedido não trava os seguintes', async () => {
   assert.equal(ran, true);
   assert.equal(errors.length, 2);
   assert.ok(errors[1] instanceof TimeoutError);
-  await assert.rejects(withTimeout(wait(100), 10), TimeoutError);
+  await assert.rejects(withTimeout(() => wait(100), 10), TimeoutError);
+  // O trabalho que estourou o tempo é avisado (os FFmpeg dele são encerrados pelo mesmo sinal).
+  let signal: AbortSignal | undefined;
+  await assert.rejects(withTimeout(async () => { signal = jobSignal.getStore(); await wait(100); }, 10), TimeoutError);
+  assert.equal(signal?.aborted, true);
 });
 
 test('idle resolve na hora com a fila vazia', async () => {

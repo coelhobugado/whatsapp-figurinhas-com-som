@@ -10,13 +10,13 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { animatedWebpSupported, ConversionError, ffmpeg, probe, ToolError, withTempDir } from './ffmpeg.js';
+import { animatedWebpSupported, ConversionError, ffmpeg, probe, ToolError, ToolMissingError, withTempDir } from './ffmpeg.js';
 import { inspectWebp, type WebpInfo } from './webp.js';
 
 export type Background = 'branco' | 'preto';
 /** Duração do vídeo feito de uma figurinha parada. */
 export const STILL_VIDEO_SECONDS = 5;
-/** Vídeo no máximo deste tamanho (o áudio de figurinha com som tem até 60 s). */
+/** Vídeo no máximo deste tamanho (folga sobre os até 30 s de áudio da figurinha com som). */
 export const MAX_EXPORT_SECONDS = 120;
 /** Quadros por segundo do vídeo: os da própria animação (as do bot têm 15), no máximo 30; parada, 10. */
 function frameRate(info: WebpInfo): number {
@@ -113,7 +113,7 @@ export async function stickerToVideo(webp: Buffer, options: { audio?: Buffer; ba
         gif: info.animated && !audioFile, hasAudio: !!audioFile, animated: info.animated,
       };
     } catch (error) {
-      if (error instanceof ToolError && !/não foi encontrado/.test(error.message))
+      if (error instanceof ToolError && !(error instanceof ToolMissingError))
         throw new ConversionError('Não consegui transformar essa figurinha em vídeo.', 'FIGURINHA-VIDEO');
       throw error;
     }
@@ -133,7 +133,7 @@ export async function stickerToImage(webp: Buffer, options: { background?: Backg
         '-map', '[v]', '-frames:v', '1', '-q:v', '2', output], 60_000);
       return { image: await readFile(output), thumbnail: await thumbnailOf(output, dir), width, height };
     } catch (error) {
-      if (error instanceof ToolError && !/não foi encontrado/.test(error.message))
+      if (error instanceof ToolError && !(error instanceof ToolMissingError))
         throw new ConversionError('Não consegui transformar essa figurinha em foto.', 'FIGURINHA-FOTO');
       throw error;
     }

@@ -1,5 +1,5 @@
 import { normalizeMessageContent, type proto, type WAMessage } from '@whiskeysockets/baileys';
-import { DEFAULT_SECONDS, MAX_SECONDS, MAX_SOUND_SECONDS, type FitMode } from './convert.js';
+import { DEFAULT_SECONDS, MAX_INPUT_BYTES, MAX_SECONDS, MAX_SOUND_SECONDS, type FitMode } from './convert.js';
 import { findLink, type FoundLink } from './link-download.js';
 import { stickerAudio } from './sound-sticker.js';
 
@@ -404,7 +404,7 @@ export function autoStickerMedia(message: WAMessage): MediaSource | undefined {
   if (content?.imageMessage?.viewOnce || content?.videoMessage?.viewOnce) return undefined;
   if (!content?.imageMessage && !content?.videoMessage) return undefined;
   const media = mediaOf(content);
-  if (!media || media.fileLength > 16 * 1024 * 1024) return undefined;
+  if (!media || media.fileLength > MAX_INPUT_BYTES) return undefined;
   const seconds = content.videoMessage?.seconds ?? 0;
   if (media.kind === 'video' && seconds > AUTO_MAX_VIDEO_SECONDS) return undefined;
   return { ...media, message };
