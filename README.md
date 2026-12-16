@@ -127,7 +127,7 @@ Na pasta do projeto, rode:
 sh iniciar-alpine.sh
 ```
 
-O script funciona em sistemas que usam `apk`, sem conferir nome ou versão da distribuição. Ele próprio instala ou atualiza Node.js, npm e FFmpeg pelo `apk`, prepara o `.env` e liga o bot; não precisa do inicializador de macOS/Linux nem de Bash. Instala as dependências npm sem os pacotes *peer* que tentam compilar `canvas`/`sharp` no Alpine. Uma instalação anterior que falhou é refeita automaticamente, sem apagar a pasta manualmente. Ele tenta instalar ou atualizar o `yt-dlp` opcional a cada abertura, sem pedir senha se não tiver permissão. O repositório que oferece FFmpeg e `yt-dlp` precisa estar habilitado. Para preparar sem ligar o bot: `sh iniciar-alpine.sh --so-preparar`. É necessário Node.js 22.12 ou mais novo; se os pacotes disponíveis forem antigos, atualize os pacotes ou instale uma versão compatível do Node.js.
+O script funciona em sistemas que usam `apk`, sem conferir nome ou versão da distribuição. Ele instala ou atualiza Node.js e npm pelo `apk`. Para o FFmpeg, consulta a versão estável oficial e, se necessário, baixa o código assinado, compila com as bibliotecas disponíveis no Alpine e instala em `/usr/local`; depois confere os recursos e liga o bot; não precisa do inicializador de macOS/Linux nem de Bash. Instala as dependências npm sem os pacotes *peer* que tentam compilar `canvas`/`sharp` no Alpine. Uma instalação anterior que falhou é refeita automaticamente, sem apagar a pasta manualmente. Ele tenta instalar ou atualizar o `yt-dlp` opcional a cada abertura, sem pedir senha se não tiver permissão. O repositório que oferece FFmpeg e `yt-dlp` precisa estar habilitado. Para preparar sem ligar o bot: `sh iniciar-alpine.sh --so-preparar`. É necessário Node.js 22.12 ou mais novo; se os pacotes disponíveis forem antigos, atualize os pacotes ou instale uma versão compatível do Node.js.
 
 <a id="termux-android"></a>
 
@@ -348,7 +348,7 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `DISCO-CHEIO`, `MEMORIA` | Falta espaço ou memória no computador do bot |
 | `TRAVOU` | O pedido derrubou o bot duas vezes e foi abandonado |
 | `FIGURINHA-VIDEO`, `FIGURINHA-FOTO` | O `!video`/`!foto` não conseguiu converter a figurinha |
-| `FFMPEG-ANTIGO` | Figurinha animada, mas o FFmpeg instalado é antigo e não lê WebP animado (precisa de uma versão com o leitor `webp_anim`) |
+| `FFMPEG-ANTIGO` | Figurinha animada, mas o FFmpeg instalado é antigo e não lê WebP animado (precisa do FFmpeg 9.0 ou mais novo, com o leitor `webp_anim`). Afeta só o `!video` e o `!foto`; as figurinhas continuam saindo |
 | `SESSAO-DESCONECTADA`, `SESSAO-DUPLICADA`, `NUMERO-BLOQUEADO` | Problemas de conexão que reabrir não resolve |
 | `WHATSAPP-VERSAO` | O WhatsApp recusou a versão do bot (erro 405) três vezes seguidas. O bot pergunta a versão atual ao WhatsApp a cada conexão; se isso falhar, confira a internet e abra o bot de novo (ele procura atualização ao abrir) |
 | `INTERNO` | Erro não previsto: veja os detalhes com `!erros <ref>` |
@@ -497,7 +497,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 |---|---|
 | "O FFmpeg instalado não tem o encoder…" | Instale um build completo do FFmpeg (veja Requisitos). |
 | QR não aparece | Abra http://localhost:3999 no próprio computador. |
-| `erro LINK-BLOQUEADO`, links do YouTube falhando, ou `LINK-BAIXAR` em post público do Instagram | O YouTube e o Instagram bloqueiam baixadores simples. Instale o **yt-dlp**, que o bot usa como reserva: Windows `winget install yt-dlp.yt-dlp`, macOS `brew install yt-dlp`, Linux/Termux `pip install -U yt-dlp`. No Alpine e derivados, `sh iniciar-alpine.sh` tenta atualizar o pacote pelo `apk` sem interromper o bot se não tiver permissão; para atualizar manualmente, use `apk add --upgrade yt-dlp` com permissão de administrador. |
+| `erro LINK-BLOQUEADO`, links do YouTube falhando, ou `LINK-BAIXAR` em post público do Instagram | O YouTube e o Instagram bloqueiam baixadores simples. Instale o **yt-dlp**, que o bot usa como reserva: Windows `winget install yt-dlp.yt-dlp`, macOS `brew install yt-dlp`, Linux/Termux `pip install -U yt-dlp`. Se já tem, atualize: `yt-dlp -U` (ou `pip install -U yt-dlp` se veio pelo pip). Os instaladores de 1 clique já instalam e atualizam a cada abertura. No Alpine e derivados, `sh iniciar-alpine.sh` tenta atualizar o pacote pelo `apk` sem interromper o bot se não tiver permissão; para atualizar manualmente, use `apk add --upgrade yt-dlp` com permissão de administrador. |
 | Não dá para escanear o QR (o bot está no mesmo celular) | Ponha o número do bot em `PAIRING_NUMBER` no `.env`, apague a pasta `sessao/` e abra de novo: aparece um código para digitar no WhatsApp. |
 | Termux: `npm ci` falha compilando `canvas` ou `sharp` | Rode `bash iniciar-termux.sh` (ele instala sem esses pacotes opcionais), ou `npm ci --omit=peer --ignore-scripts`. |
 | Termux: o bot para com a tela apagada | Rode `termux-wake-lock` e tire o Termux da economia de bateria nas configurações do Android. |

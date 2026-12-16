@@ -53,6 +53,28 @@ test('estúdio carrega, serve MP4 com faixa de bytes, prepara e envia', async ()
   assert.deepEqual(lastSend, { id, kind: 'group', target: 'grupo@g.us' });
 });
 
+test('sem a prévia em MP4 (FFmpeg antigo), o estúdio serve a própria figurinha e o som', async () => {
+  const preview = { id, sticker: Buffer.from('figurinha'), audio: Buffer.from('som da figurinha'), durationMs: 3000 };
+  const old = createServer(async (req, res) => {
+    await handleStudioRequest(req, res, { ...options, prepare: async () => preview, getPreview: key => key === id ? preview : undefined },
+      new URL(req.url ?? '/', 'http://localhost'));
+  });
+  await new Promise<void>(resolve => old.listen(0, '127.0.0.1', resolve));
+  try {
+    const oldBase = `http://127.0.0.1:${(old.address() as { port: number }).port}/estudio`;
+    const prepared = await fetch(`${oldBase}/preparar`, { method: 'POST', body: JSON.stringify({ link: 'https://youtu.be/abcdefghijk', mode: 'som', loadedId: id }) });
+    const data = await prepared.json() as { withVideo: boolean; withSound: boolean };
+    assert.deepEqual([data.withVideo, data.withSound], [false, true]);
+    assert.equal((await fetch(`${oldBase}/previa/${id}/video`)).status, 404);
+    for (const [path, type, bytes] of [['figurinha', 'image/webp', preview.sticker], ['som', 'audio/ogg', preview.audio]] as const) {
+      const response = await fetch(`${oldBase}/previa/${id}/${path}`);
+      assert.equal(response.headers.get('content-type'), type);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    }
+    assert.equal((await fetch(`${oldBase}/carregado/${id}/figurinha`)).status, 404, 'só a prévia tem figurinha');
+  } finally { await new Promise<void>(resolve => old.close(() => resolve())); }
+});
+
 test('estúdio recusa pedidos de outro site', async () => {
   const response = await fetch(`${base}/estudio/destinos`, { headers: { origin: 'https://outro.site' } });
   assert.equal(response.status, 403);

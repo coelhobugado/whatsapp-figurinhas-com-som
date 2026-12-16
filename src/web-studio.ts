@@ -4,7 +4,7 @@ import { type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { clipLength, parseTime } from './commands.js';
 import { createAnimatedSticker, MAX_INPUT_BYTES, MAX_SECONDS } from './convert.js';
-import { ConversionError, ffmpeg, probe, withTempDir } from './ffmpeg.js';
+import { animatedWebpSupported, ConversionError, ffmpeg, probe, withTempDir } from './ffmpeg.js';
 import { downloadFromLink, findLink, LinkError, youtubeStart } from './link-download.js';
 import { type FairQueue, withTimeout } from './queue.js';
 import { stickerToVideo } from './sticker-export.js';
@@ -25,7 +25,8 @@ export type StudioPreview = {
   id: string;
   sticker: Buffer;
   audio?: Buffer;
-  video: Buffer;
+  /** Prévia em MP4. Falta quando o FFmpeg não lê WebP animado (antes do 9.0): aí a página mostra a figurinha e o som direto. */
+  video?: Buffer;
   durationMs: number;
   title?: string;
   notice?: string;
@@ -147,8 +148,9 @@ export function createStudioController(queue: FairQueue, meta: StickerMetadata, 
       const audio = request.mode === 'som' && result.audio && !result.audioSilent ? result.audio : undefined;
       if (!audio && result.soundOnly) result = await createAnimatedSticker(source.source, { fit: source.fit, meta,
         startSeconds: source.start, maxSeconds: Math.min(source.seconds, MAX_SECONDS) });
+      const video = await animatedWebpSupported() ? (await stickerToVideo(result.sticker, { audio })).video : undefined;
       const preview: StudioPreview = { id: randomBytes(16).toString('hex'), sticker: result.sticker, audio,
-        video: (await stickerToVideo(result.sticker, { audio })).video, durationMs: result.durationMs,
+        video, durationMs: result.durationMs,
         title: source.title, notice: request.mode === 'som' && !audio ? 'Esse trecho saiu sem áudio utilizável.' : source.notice };
       if (mine === generation) item = { preview, source: source.source, start: source.start, seconds: source.seconds, fit: source.fit, created: Date.now() };
       return preview;
@@ -180,7 +182,7 @@ export class StudioError extends Error {
 
 export function studioPage(res: ServerResponse, authScript = ''): void {
   res.writeHead(200, { ...NO_CACHE, 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY',
-    'content-security-policy': "default-src 'self'; media-src 'self' blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+    'content-security-policy': "default-src 'self'; media-src 'self' blob:; img-src 'self' blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
   res.end(STUDIO_PAGE.replace('</head>', `${authScript}</head>`));
 }
 
@@ -209,27 +211,29 @@ export async function handleStudioRequest(req: IncomingMessage, res: ServerRespo
       reply(200, { ok: true, destinos: await options.targets() });
       return true;
     }
-    const asset = /^\/estudio\/(carregado|previa)\/([a-f0-9]{32})\/video$/.exec(url.pathname);
+    const asset = /^\/estudio\/(carregado|previa)\/([a-f0-9]{32})\/(video|figurinha|som)$/.exec(url.pathname);
     if (req.method === 'GET' && asset) {
-      const content = asset[1] === 'carregado' ? options.getLoaded(asset[2]!) : options.getPreview(asset[2]!);
+      const preview = asset[1] === 'previa' ? options.getPreview(asset[2]!) : undefined;
+      const content = asset[3] === 'figurinha' ? preview?.sticker : asset[3] === 'som' ? preview?.audio
+        : asset[1] === 'carregado' ? options.getLoaded(asset[2]!)?.video : preview?.video;
       if (!content) throw new StudioError('O vídeo venceu. Carregue o trecho de novo.', 404);
-      const video = content.video;
+      const type = { video: 'video/mp4', figurinha: 'image/webp', som: 'audio/ogg' }[asset[3]!]!;
       const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
       if (range) {
         const start = Number(range[1]);
-        const end = range[2] ? Number(range[2]) : video.length - 1;
-        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || end >= video.length) {
-          res.writeHead(416, { ...NO_CACHE, 'content-range': `bytes */${video.length}` });
+        const end = range[2] ? Number(range[2]) : content.length - 1;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || end >= content.length) {
+          res.writeHead(416, { ...NO_CACHE, 'content-range': `bytes */${content.length}` });
           res.end();
           return true;
         }
-        res.writeHead(206, { ...NO_CACHE, 'content-type': 'video/mp4', 'accept-ranges': 'bytes',
-          'content-range': `bytes ${start}-${end}/${video.length}`, 'content-length': end - start + 1 });
-        res.end(video.subarray(start, end + 1));
+        res.writeHead(206, { ...NO_CACHE, 'content-type': type, 'accept-ranges': 'bytes',
+          'content-range': `bytes ${start}-${end}/${content.length}`, 'content-length': end - start + 1 });
+        res.end(content.subarray(start, end + 1));
       } else {
-        res.writeHead(200, { ...NO_CACHE, 'content-type': 'video/mp4', 'accept-ranges': 'bytes',
-          'content-length': video.length });
-        res.end(video);
+        res.writeHead(200, { ...NO_CACHE, 'content-type': type, 'accept-ranges': 'bytes',
+          'content-length': content.length });
+        res.end(content);
       }
       return true;
     }
@@ -257,7 +261,7 @@ export async function handleStudioRequest(req: IncomingMessage, res: ServerRespo
         loadedId: typeof body.loadedId === 'string' ? body.loadedId : undefined,
       };
       const preview = await options.prepare(request);
-      reply(200, { ok: true, id: preview.id, withSound: !!preview.audio, durationMs: preview.durationMs,
+      reply(200, { ok: true, id: preview.id, withVideo: !!preview.video, withSound: !!preview.audio, durationMs: preview.durationMs,
         title: preview.title, notice: preview.notice });
       return true;
     }

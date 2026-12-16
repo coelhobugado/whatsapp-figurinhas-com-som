@@ -33,3 +33,18 @@ jobs:
             bash iniciar-termux.sh --so-preparar
             node -v && ffmpeg -hide_banner -version | head -n 1
             npm test'   # sem typecheck: o TypeScript fica de fora da instalação do Termux (--omit=peer)
+
+  # O inicializador do Alpine e os mesmos testes, com os pacotes do apk (o FFmpeg de lá ainda não lê WebP animado).
+  alpine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes no Alpine
+        run: |
+          docker run --rm -v "$PWD:/projeto:ro" alpine:3.23 sh -c '
+            set -e
+            cp -r /projeto /root/bot && cd /root/bot
+            sh iniciar-alpine.sh --so-preparar
+            apk add --no-cache git   # os testes do atualizador usam o git
+            ffmpeg -hide_banner -version | head -n 1
+            npm test'
