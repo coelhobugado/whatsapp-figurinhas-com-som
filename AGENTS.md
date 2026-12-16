@@ -155,7 +155,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/cli.ts` | `npm run converter -- video.mp4 [--trecho 0:42-0:47]` — testa a conversão sem WhatsApp, grava em `saida/` |
 | `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget ou download portátil sem administrador, npm ci, .env, abre o QR) |
 | `iniciar-mac-linux.sh` | O mesmo para macOS/Linux |
-| `iniciar-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm/FFmpeg, prepara `.env` e liga o bot |
+| `iniciar-alpine.sh` + `scripts/ffmpeg-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm, chama o auxiliar que consulta, verifica a assinatura, compila e testa o FFmpeg quando necessário, prepara `.env` e liga o bot |
 | `scripts/bench.ts` | `npm run bench -- video.mp4` — mede tempo de cada etapa |
 | `test/*.test.ts` | Testes (`node --test`), usam FFmpeg de verdade |
 
