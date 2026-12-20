@@ -29,9 +29,10 @@
 
 ---
 
+https://github.com/user-attachments/assets/82f4b32d-e5ba-4efd-a42c-bea1914410c9
+
 <p align="center">
-  <img src="docs/exemplo-lhama.webp" alt="Figurinha animada de uma lhama, gerada pelo bot a partir do curta Caminandes" width="256"><br>
-  <sub>Figurinha de verdade, gerada pelo bot em 3,6 s com <code>!som 1:10-1:14</code>. 🔊 <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/raw/main/docs/exemplo-lhama.mp4"><b>Baixe o vídeo com som</b></a> (165 KB; o GitHub não toca som em imagens).<br>
+  <sub>🔊 <b>Aperte o play com o som ligado.</b> A figurinha e o som são de verdade, gerados pelo bot em 3,6 s com <code>!som 1:10-1:14</code>; a conversa em volta é uma ilustração.<br>
   Cena do curta <a href="https://studio.blender.org/projects/caminandes/">Caminandes: Llama Drama</a> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 </p>
 
@@ -550,4 +551,4 @@ Scan the QR code in the terminal or at http://localhost:3999 from **Settings ›
 
 [MIT](LICENSE) © 2026 Gabriel Fonseca Silva
 
-Os arquivos de exemplo `docs/exemplo-lhama.webp` e `docs/exemplo-lhama.mp4` são um trecho de 4 s do curta [Caminandes: Llama Drama](https://studio.blender.org/projects/caminandes/) (Pablo Vazquez, Beorn Leonard e Francesco Siddi; música e som de Jan Morgenstern), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Eles continuam sob essa licença, não sob a MIT.
+Os arquivos de exemplo `docs/exemplo-lhama.webp` e `docs/exemplo-lhama.mp4`, e a figurinha e o som do vídeo de demonstração no topo deste README, são um trecho de 4 s do curta [Caminandes: Llama Drama](https://studio.blender.org/projects/caminandes/) (Pablo Vazquez, Beorn Leonard e Francesco Siddi; música e som de Jan Morgenstern), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Eles continuam sob essa licença, não sob a MIT.
