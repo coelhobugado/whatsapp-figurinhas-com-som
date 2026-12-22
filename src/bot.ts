@@ -4,11 +4,13 @@ import { availableParallelism, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
 import makeWASocket, {
-  DisconnectReason, downloadMediaMessage, jidDecode, jidNormalizedUser, normalizeMessageContent, useMultiFileAuthState,
+  DisconnectReason, downloadMediaMessage, jidDecode, jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent,
+  useMultiFileAuthState,
   type GroupMetadata, type WAMessage, type WASocket,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
+import { CatchUp } from './catch-up.js';
 import {
   ADMIN_HELP_TEXT, allowedNumberWarnings, autoStickerMedia, choppyNotice, clipLength, commandArgument, findMedia, findMessageLink, findSticker, formatTime,
   linkedAudioClipLength,
@@ -2103,10 +2105,21 @@ async function connect(): Promise<void> {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version, fromWhatsApp } = await whatsAppVersion();
   if (DEBUG) log.debug(`versão do WhatsApp Web ${version.join('.')} (${fromWhatsApp ? 'perguntada ao WhatsApp' : 'reserva: não deu para perguntar'})`);
-  const current = makeWASocket({ version, auth: state, logger, markOnlineOnConnect: false, syncFullHistory: false });
+  // Chaves de criptografia também na memória: sem isso, cada mensagem lê e grava vários arquivos em sessao/, o que
+  // deixa lento pôr em dia o que chegou com o bot desligado (sobretudo no celular). Gravar continua indo para o disco.
+  const auth = { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) };
+  const current = makeWASocket({ version, auth, logger, markOnlineOnConnect: false, syncFullHistory: false });
   socket = current;
+  const catchUp = new CatchUp({
+    slow: () => log.info('pondo em dia as mensagens de quando o bot estava desligado...', 'os pedidos novos são respondidos logo depois'),
+    done: (count, noticed) => {
+      if (noticed) log.ok('em dia com as mensagens de quando o bot estava desligado', `${count} mensagens`);
+      else if (DEBUG && count) log.debug(`${count} mensagens de quando o bot estava desligado`);
+    },
+  });
   current.ev.on('creds.update', () => { saveCreds().catch(error => logError('não consegui salvar a sessão do WhatsApp', error, technicalText(error))); });
-  current.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+  current.ev.on('connection.update', ({ connection, lastDisconnect, qr, receivedPendingNotifications }) => {
+    if (receivedPendingNotifications) catchUp.serverFinished();
     if (qr) {
       if (PAIRING_NUMBER) void showPairingCode(current).then(shown => { if (!shown && socket === current) showQr(qr); });
       else showQr(qr);
@@ -2122,11 +2135,13 @@ async function connect(): Promise<void> {
         if (qrShown) header(VERSION); // tira o QR da tela
         showOnline();
       }
+      catchUp.start();
       scheduleUpdates();
       listenTerminal();
       resumePending();
       void adoptGroups();
     }
+    if (connection === 'close') catchUp.stop();
     if (connection === 'close' && !stopping && socket === current) {
       const status = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
       // Problemas que reabrir não resolve: registra e sai com código 1 (o inicializador não reabre).
@@ -2178,6 +2193,7 @@ async function connect(): Promise<void> {
   current.ev.on('messages.upsert', ({ messages, type }) => {
     for (const message of messages) {
       if (DEBUG) logArrival(type, message);
+      if (type === 'append') catchUp.arrived();
       // Figurinha com som que passou por aqui: lembra o som dela (para um !video depois).
       const sound = stickerAudio(normalizeMessageContent(message.message)?.stickerMessage);
       if (sound) soundMemory.remember(message.key.id, sound);

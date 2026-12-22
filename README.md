@@ -504,6 +504,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 | Termux: o bot para com a tela apagada | Rode `termux-wake-lock` e tire o Termux da economia de bateria nas configurações do Android. |
 | O `INICIAR-WINDOWS.bat` diz que não achou o FFmpeg logo depois de instalar | Feche a janela e abra o arquivo de novo (o Windows só enxerga programas novos numa janela nova). |
 | "Não entendi o tempo…" | Use `!som 0:42` ou `!som 0:42-0:47` (minutos:segundos). |
+| Bot demora a responder logo depois de ficar muito tempo desligado | Ao conectar, o WhatsApp entrega tudo o que chegou nesse tempo e o bot lê uma mensagem por vez antes das novas; com muitos grupos, no celular, leva alguns minutos. A janela mostra "pondo em dia as mensagens..." e avisa quando termina. Os pedidos feitos nesse meio-tempo são respondidos em seguida. |
 | Bot não responde | Rode com `DEBUG=true` e veja se as mensagens chegam; confira `ALLOWED_NUMBERS` e se o grupo não está silenciado ou pausado (`!painel` no grupo, `!grupos` no privado do bot). |
 | Alguém recebeu "erro XYZ · ref abc123" | Mande `!erros abc123` ao bot (ou digite `erros abc123` na janela) para ver o detalhe técnico. |
 | "O bot caiu 5 vezes em 10 minutos" | Leia o erro na tela (ou em `dados/erros.jsonl`), resolva e abra o bot de novo. |
