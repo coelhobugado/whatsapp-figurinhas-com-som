@@ -18,6 +18,8 @@ export type PendingJob = {
   auto?: boolean;
   text: string;
   message: WAMessage;
+  /** Áudio da conversa escolhido antes, respondendo a ele com !som. */
+  audio?: WAMessage;
   /** Quando a mensagem foi enviada (ms). */
   sentAt: number;
   /** Quantas vezes o pedido já começou (sobe a cada reinício do bot com ele pendente). */

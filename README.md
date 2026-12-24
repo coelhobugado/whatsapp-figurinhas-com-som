@@ -53,6 +53,9 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 
 - 🔊 **Figurinha com som**: a partir de vídeo de celular, GIF ou vídeo mandado como documento.
 - 🖼️🔗 **Misture mídia e áudio**: responda a uma foto com `!img+som <link>` ou a um vídeo com `!vid+som <link>`; a mídia vira o visual e o link fornece o áudio.
+- 🎙️ **Áudio da conversa vira som**: responda a um áudio mandando uma foto com `!som`, e a figurinha sai com aquele áudio.
+- 💾 **Coleção do grupo**: `!salvar risada` guarda uma figurinha; depois qualquer pessoa do grupo manda `!risada`.
+- 💬 **Texto na figurinha**: `!texto em cima | embaixo`, no estilo de meme.
 - 🔗 **Direto do link**: YouTube, TikTok, Instagram ou X (Twitter), sem baixar nada no celular.
 - ⏱️ **Trecho exato**: `!som 0:42` ou `!som 0:42-0:47`, até de vídeos de horas (só o pedaço é baixado). Link do YouTube com tempo (`?t=42`) já começa no ponto certo.
 - 🖱️ **Instalação de 1 clique** no Windows: instala o que falta e abre o QR no navegador.
@@ -80,10 +83,13 @@ O bot roda no seu computador ou servidor, conectado a um número de WhatsApp com
 | `!img+som <link>` | **Responda a uma foto**: ela vira o visual da figurinha, e o link fornece o áudio (até 30 s por padrão). |
 | `!vid+som <link>` | **Responda a um vídeo**: ele vira o visual da figurinha, e o link fornece o áudio (10 s por padrão). |
 | `!fig` (ou `!f`, `!s`) | Figurinha comum, sem som, de foto, vídeo, GIF ou link (aceita o trecho também). |
+| `!som` **respondendo a um áudio** | O áudio da conversa vira o som da figurinha. Mande uma foto ou vídeo da galeria com a legenda `!som` **como resposta ao áudio**. Se a foto já está na conversa: responda ao áudio com `!som` e, em até 10 minutos, responda à foto com `!som`. `!som 0:05-0:12` escolhe o pedaço do áudio (até 30 s). |
+| `!texto Bom dia` | Figurinha comum **com texto** embaixo; `!texto em cima \| embaixo` escreve nos dois lugares. Na legenda ou respondendo a foto, vídeo, GIF, link ou figurinha parada. Com som: `!som "Bom dia"`, com o texto entre aspas (vale também no `!fig`). Emoji não entra no texto. |
+| `!salvar risada` | **Responda a uma figurinha**: ela entra na coleção da conversa, com o som. Depois, qualquer pessoa dali manda `!risada` e o bot envia. `!colecao` lista todas; `!apagar risada` apaga (quem salvou, os adms do grupo ou o dono). |
 | `!video` (ou `!mp4`, `!v`) | **Responda a uma figurinha** com `!video` e ela vira vídeo: com o som, se for figurinha com som (a animação repete até o som acabar); animada sem som vira GIF; de imagem vira vídeo parado de 5 s. |
 | `!foto` (ou `!img`) | Responda a uma figurinha com `!foto` e ela vira foto (da animada, o primeiro quadro). |
 | `!roubar Pacote \| Autor` (ou `!renomear`) | Responda a uma figurinha e ela volta com **o seu nome de pacote** (e autor, opcional). Figurinha com som continua com som. Usou errado? O bot explica como faz. |
-| `!menu` (ou `!ajuda`) | Menu curto com os comandos. Os detalhes ficam em tópicos: `!ajuda link`, `!ajuda imgsom`, `!ajuda trecho`, `!ajuda video`, `!ajuda limites`. Digitou errado (`!fgi`)? O bot pergunta "Quis dizer !fig?". |
+| `!menu` (ou `!ajuda`) | Menu curto com os comandos. Os detalhes ficam em tópicos: `!ajuda audio`, `!ajuda texto`, `!ajuda salvar`, `!ajuda link`, `!ajuda imgsom`, `!ajuda trecho`, `!ajuda video`, `!ajuda limites`. Digitou errado (`!fgi`)? O bot pergunta "Quis dizer !fig?". |
 | `!atualizar` | **Só para quem cuida do bot** (não aparece para os outros). Confere se há versão nova e instala agora. `!atualizar off` / `on` desliga ou liga a [atualização automática](#atualização-automática). |
 | `!painel`, `!silenciar`, `!ativar`, `!soadm`, `!auto`, `!pacote` | **Para os adms do grupo** (e quem cuida do bot): como o bot está no grupo, calar ou religar, só adms usam, auto-figurinha, nome do pacote. Veja [Grupos e privado](#grupos-e-privado). |
 | `!entrar`, `!grupos`, `!sair`, `!privado` | **Só para quem cuida do bot**: entrar num grupo pelo link, ver todos os grupos numerados e mexer em qualquer um (`!silenciar 3`, `!sair 3`), ligar ou desligar as conversas privadas. |
@@ -297,6 +303,7 @@ Os adms veem a linha do `!painel` no `!menu` (e os comandos de texto em `!ajuda 
 ### Como fica guardado
 
 - As escolhas de cada grupo ficam em `dados/grupos.json` (só ids de grupo e as escolhas, nenhum telefone). Na primeira vez com esta versão, os grupos em que o bot já está continuam **ativos**, como antes.
+- As figurinhas do `!salvar` ficam em `dados/colecao/`, separadas por conversa, só no computador do bot: até 60 (ou 50 MB) por conversa e 1 GB no total. Se o espaço acabar, quem cuida do bot pode apagar essa pasta com o bot fechado. Uma conversa não vê a coleção da outra.
 - As regras gerais ficam no `.env`: `NEW_GROUPS` (grupos novos) e `PRIVATE_CHATS` (conversas privadas). Os comandos gravam lá sozinhos.
 - **Quem cuida do bot é sempre atendido**, em qualquer conversa, menos nos grupos silenciados: lá o bot fica calado para ele também, e só `!ativar` e `!painel` funcionam. Quem prefere continuar sendo atendido nesses grupos manda `!grupos dono responde` (e `!grupos dono calado` para voltar); a escolha fica salva no `.env`.
 - Na janela do bot, `grupos`, `grupos novos ...` e `privado on`/`off` também funcionam.
@@ -339,6 +346,8 @@ Quem cuida do bot manda `!erros` para ver os últimos erros, ou `!erros 3f9a1c` 
 | `ARQUIVO-ILEGIVEL`, `ARQUIVO-VAZIO`, `SEM-VIDEO`, `SEM-IMAGEM` | Arquivo corrompido ou sem a mídia esperada |
 | `LIMITE-1MB`, `LIMITE-500KB`, `LIMITE-100KB`, `ANIMACAO` | Não coube no limite do WhatsApp, ou o vídeo é parado demais |
 | `AUDIO`, `SOM-RECUSADO` | Não deu para extrair o áudio do vídeo/link, ou o WhatsApp recusou a versão com som. Nos comandos `!img+som`/`!vid+som`, a mídia sai sem som como alternativa. |
+| `TEXTO` | O texto não coube na figurinha |
+| `COLECAO` | Não deu para salvar ou achar a figurinha da coleção (nome repetido, coleção cheia, arquivos apagados) |
 | `LINK-BAIXAR`, `LINK-FOTOS`, `LINK-INVALIDO` | Problema com o link (privado, removido, post só de fotos). No Instagram, quase sempre é o `yt-dlp` faltando ou velho (veja Solução de problemas) |
 | `LINK-BLOQUEADO` | O YouTube entregou o vídeo cortado e o `yt-dlp` não está instalado (veja Solução de problemas) |
 | `WA-DOWNLOAD` | Não conseguiu baixar a mídia do WhatsApp |
@@ -440,6 +449,8 @@ O [Baileys](https://github.com/WhiskeySockets/Baileys) conhece esses campos (`au
 | [`src/bot.ts`](src/bot.ts) | Conexão, comandos, fila, mensagens de erro |
 | [`src/convert.ts`](src/convert.ts) | Vídeo → WebP animado + áudio, com a estimativa de tamanho |
 | [`src/sound-sticker.ts`](src/sound-sticker.ts) | Monta e envia a figurinha com som |
+| [`src/sticker-text.ts`](src/sticker-text.ts) | Desenha o texto da figurinha, sem depender das fontes do sistema |
+| [`src/collection.ts`](src/collection.ts) | Coleção de figurinhas de cada conversa (`!salvar`) |
 | [`src/webp.ts`](src/webp.ts) | Lê o WebP e grava o nome do pacote (EXIF) |
 | [`src/link-download.ts`](src/link-download.ts) | Baixa vídeos de TikTok/Instagram/YouTube/X pelo link, com fontes de reserva |
 | [`src/commands.ts`](src/commands.ts) | Comandos e localização da mídia (inclusive citada) |
@@ -456,7 +467,7 @@ O [Baileys](https://github.com/WhiskeySockets/Baileys) conhece esses campos (`au
 | [`scripts/iniciar-bot.mjs`](scripts/iniciar-bot.mjs) + [`scripts/bot-termux.mjs`](scripts/bot-termux.mjs) | Inicializador do `npm start`: reabre o bot depois de atualizar; no Termux, abre o arquivo auxiliar sem flags do Node |
 
 ```bash
-npm run converter -- video.mp4 [--inteiro] [--trecho 0:42-0:47]   # gera saida/video.webp e saida/video.ogg, sem WhatsApp
+npm run converter -- video.mp4 [--inteiro] [--trecho 0:42-0:47] [--texto "cima | baixo"]   # gera saida/video.webp e saida/video.ogg, sem WhatsApp
 npm run bench -- video.mp4                   # mede o tempo de cada etapa
 npm run check                                # tipos + testes (os testes usam o FFmpeg)
 ```
@@ -529,6 +540,8 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 
 - Turns phone videos, GIFs, videos sent as documents and **YouTube/TikTok/Instagram/X links** into WhatsApp **stickers with sound** (audio stickers).
 - Pick the exact moment: `!som 0:42 <link>` or `!som 0:42-0:47 <link>`; only that clip is downloaded, so it works with hour-long videos. YouTube `?t=` links start at that time.
+- Use a **voice message from the chat** as the sound: send a photo captioned `!som` as a reply to the audio.
+- Per-group collection: reply to a sticker with `!salvar name`, then anyone in the chat sends `!name`. Meme captions with `!texto top | bottom`.
 - One-click setup on Windows (`INICIAR-WINDOWS.bat` installs Node.js and FFmpeg via winget, or downloads the portable builds from the official sites when winget is missing, and opens the QR code in the browser); `iniciar-mac-linux.sh` for macOS/Linux.
 - Fast: ~3–8 s per sticker. The video is decoded once, the WebP quality level is picked by sampling, and the audio is extracted in parallel.
 - Fills the 512×512 square (center crop) or keeps the whole frame with transparent borders (`!som inteiro`).
@@ -553,3 +566,5 @@ Scan the QR code in the terminal or at http://localhost:3999 from **Settings ›
 [MIT](LICENSE) © 2026 Gabriel Fonseca Silva
 
 Os arquivos de exemplo `docs/exemplo-lhama.webp` e `docs/exemplo-lhama.mp4`, e a figurinha e o som do vídeo de demonstração no topo deste README, são um trecho de 4 s do curta [Caminandes: Llama Drama](https://studio.blender.org/projects/caminandes/) (Pablo Vazquez, Beorn Leonard e Francesco Siddi; música e som de Jan Morgenstern), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Eles continuam sob essa licença, não sob a MIT.
+
+As letras do `!texto` (`src/letras.json`) vêm da fonte [Archivo](https://github.com/Omnibus-Type/Archivo), © The Archivo Project Authors, sob a [SIL Open Font License 1.1](src/letras-LICENCA.txt).

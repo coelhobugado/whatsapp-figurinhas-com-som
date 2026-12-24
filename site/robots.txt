@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://coelhobugado.github.io/whatsapp-figurinhas-com-som/sitemap.xml

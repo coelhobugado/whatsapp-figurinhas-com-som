@@ -2,9 +2,10 @@ import { normalizeMessageContent, type proto, type WAMessage } from '@whiskeysoc
 import { DEFAULT_SECONDS, MAX_INPUT_BYTES, MAX_SECONDS, MAX_SOUND_SECONDS, type FitMode } from './convert.js';
 import { findLink, type FoundLink } from './link-download.js';
 import { stickerAudio } from './sound-sticker.js';
+import { splitStickerText, type StickerText } from './sticker-text.js';
 
-export type Command = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar' | 'ajuda' | 'atualizar' | 'erros'
-  | GroupOwnerCommand | GroupAdminCommand;
+export type Command = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar' | 'texto' | 'salvar' | 'salva'
+  | 'apagar' | 'colecao' | 'ajuda' | 'atualizar' | 'erros' | GroupOwnerCommand | GroupAdminCommand;
 /** Só quem cuida do bot: entrar e sair de grupos, ver todos, conversas privadas. */
 export type GroupOwnerCommand = 'entrar' | 'sair' | 'grupos' | 'privado' | 'dono';
 /** Adms do grupo (dentro dele) e quem cuida do bot (também do privado, pelo número da lista). */
@@ -12,7 +13,7 @@ export type GroupAdminCommand = 'painel' | 'silenciar' | 'ativar' | 'soadm' | 'a
 export const GROUP_OWNER_COMMANDS: readonly Command[] = ['entrar', 'sair', 'grupos', 'privado', 'dono'];
 export const GROUP_ADMIN_COMMANDS: readonly Command[] = ['painel', 'silenciar', 'ativar', 'soadm', 'auto', 'pacote'];
 /** Comandos que fazem figurinha ou mexem numa (passam pela fila). */
-export type MediaCommand = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar';
+export type MediaCommand = 'som' | 'figurinha' | 'video' | 'foto' | 'imgSom' | 'vidSom' | 'roubar' | 'texto' | 'salvar' | 'salva';
 
 const ALIASES: Record<string, Command> = {
   '!som': 'som', '!fs': 'som', '!figsom': 'som',
@@ -21,6 +22,10 @@ const ALIASES: Record<string, Command> = {
   '!foto': 'foto', '!img': 'foto', '!imagem': 'foto', '!toimg': 'foto',
   '!img+som': 'imgSom', '!vid+som': 'vidSom',
   '!roubar': 'roubar', '!renomear': 'roubar', '!take': 'roubar', '!rename': 'roubar', '!steal': 'roubar',
+  '!texto': 'texto', '!txt': 'texto',
+  // 'salva' (chamar uma figurinha guardada pelo nome dela) não tem apelido: veja calledName em collection.ts.
+  '!salvar': 'salvar', '!guardar': 'salvar', '!save': 'salvar', '!apagar': 'apagar',
+  '!colecao': 'colecao', '!coleção': 'colecao', '!salvas': 'colecao',
   '!ajuda': 'ajuda', '!help': 'ajuda', '!comandos': 'ajuda', '!menu': 'ajuda',
   '!dono': 'dono', '!owner': 'dono',
   '!atualizar': 'atualizar', '!update': 'atualizar',
@@ -47,10 +52,12 @@ export const HELP_TEXT = [
   '🎬 `!som` → vídeo ou GIF vira figurinha *com som*',
   '🖼️ `!fig` → foto, vídeo ou GIF vira figurinha',
   '🔁 `!video` · `!foto` → figurinha vira vídeo ou foto',
+  '💬 `!texto Bom dia` → figurinha com texto',
+  '💾 `!salvar risada` → guarda a figurinha; depois é só mandar `!risada`',
   '✏️ `!roubar Nome` → muda o nome de uma figurinha',
   '_Mande com a legenda, ou responda à mídia com o comando._',
   '',
-  '📖 *Mais:* `!ajuda link` · `!ajuda trecho` · `!ajuda limites`',
+  '📖 *Mais:* `!ajuda audio` · `!ajuda texto` · `!ajuda salvar` · `!ajuda link` · `!ajuda trecho` · `!ajuda limites`',
 ].join('\n');
 
 /** Linha a mais no menu para os adms do grupo. */
@@ -97,6 +104,26 @@ const HELP_TOPICS: Record<string, string> = {
     '`!img+som <link>` ou `!vid+som <link>` → responda a uma foto ou vídeo; o link fornece o áudio.',
     '_Sem trecho, `!vid+som` usa 10 s e `!img+som` até 30 s. Com intervalo escolhido, ambos usam até 30 s._',
   ].join('\n'),
+  audio: [
+    '🎙️ *ÁUDIO DA CONVERSA COMO SOM*',
+    '*Com uma foto ou vídeo da galeria:* responda ao áudio mandando a foto com a legenda `!som`.',
+    '*Com uma foto que já está na conversa:* responda ao áudio com `!som` e depois responda à foto com `!som`.',
+    '_Usa até 30 s. Para escolher o pedaço do áudio: `!som 0:05-0:12`._',
+  ].join('\n'),
+  texto: [
+    '💬 *TEXTO NA FIGURINHA*',
+    'Na legenda da foto, vídeo ou GIF, ou respondendo a um deles (ou a uma figurinha parada):',
+    '`!texto Bom dia` → embaixo',
+    '`!texto Quando chega | sexta-feira` → em cima e embaixo',
+    '`!som "Bom dia"` → com som: ponha o texto entre aspas',
+    '_Emoji não entra no texto._',
+  ].join('\n'),
+  salvar: [
+    '💾 *COLEÇÃO DESTA CONVERSA*',
+    'Responda a uma figurinha com `!salvar risada`. Depois, qualquer pessoa daqui manda `!risada` e eu mando a figurinha, com o som.',
+    '`!colecao` → todas as salvas aqui',
+    '`!apagar risada` → quem salvou, os adms do grupo ou o dono podem apagar',
+  ].join('\n'),
   trecho: [
     '✂️ *ESCOLHA O TRECHO*',
     '`!som 0:42` → começa em 0:42',
@@ -135,6 +162,8 @@ const TOPIC_ALIASES: Record<string, string> = {
   vidsom: 'imgsom', 'imagem-som': 'imgsom', 'video-som': 'imgsom',
   tempo: 'trecho', corte: 'trecho', inteiro: 'trecho',
   vídeo: 'video', foto: 'video', mp4: 'video',
+  áudio: 'audio', voz: 'audio', som: 'audio', txt: 'texto', legenda: 'texto',
+  colecao: 'salvar', coleção: 'salvar', salvas: 'salvar', apagar: 'salvar', guardar: 'salvar',
   limite: 'limites', reações: 'limites', reacoes: 'limites',
   adm: 'painel', adms: 'painel', grupo: 'painel', grupos: 'painel',
   roubar: 'roubar', renomear: 'roubar',
@@ -237,6 +266,30 @@ export function choppyNotice(
     `Para ficar mais fluida, use um trecho menor, por exemplo *${command} ${formatTime(start)}-${formatTime(start + DEFAULT_SECONDS)}${after ? ` ${after}` : ''}*.`;
 }
 
+const QUOTED_TEXT = /["“”„«»]([^"“”„«»]*)["“”„«»]/g;
+
+/** Tira o que está entre aspas (o texto da figurinha), para um "0:42" ou "inteiro" escrito nele não virar opção. */
+export const withoutStickerText = (text: string) => text.replace(QUOTED_TEXT, ' ');
+
+/**
+ * Texto para escrever na figurinha. No `!texto`, tudo depois do comando (menos links); nos outros, só o que estiver
+ * entre aspas: `!som 0:42 "cima | baixo"`.
+ */
+export function parseStickerText(command: Command, text: string): StickerText | undefined {
+  if (command !== 'texto') return splitStickerText([...text.matchAll(QUOTED_TEXT)].map(m => m[1]).join(' '));
+  return splitStickerText(text.trim().replace(/^\S+/, '').replace(/https?:\/\/\S+/gi, ' ').replace(/["“”„«»]/g, ''));
+}
+
+/**
+ * Junta o que foi dito nos dois passos do `!som` com áudio da conversa: vale o da segunda mensagem, e a primeira
+ * completa o que faltar (trecho, texto entre aspas, "inteiro").
+ */
+export function mergeSoundOptions(text: string, earlier: string): string {
+  const options = withoutStickerText(earlier).trim().split(/\s+/).slice(1).filter(t => !(parseClip(text) && /^\d/.test(t)));
+  const quoted = parseStickerText('som', text) ? [] : earlier.match(QUOTED_TEXT) ?? [];
+  return [text, ...options, ...quoted].join(' ');
+}
+
 /** Trecho escolhido do vídeo, em segundos. */
 export type Clip = { start: number; seconds?: number };
 
@@ -261,7 +314,7 @@ export function formatTime(seconds: number): string {
  * Ignora links e o "inteiro". Devolve uma mensagem de erro se o tempo estiver errado.
  */
 export function parseClip(text: string, command = '!som'): Clip | { error: string } | undefined {
-  const tokens = text.split(/\s+/).slice(1).filter(t => t && !/^https?:\/\//i.test(t) && !/^!?inteiro$/i.test(t));
+  const tokens = withoutStickerText(text).split(/\s+/).slice(1).filter(t => t && !/^https?:\/\//i.test(t) && !/^!?inteiro$/i.test(t));
   const timeLike = tokens.find(t => /^\d[\d:.,s]*(?:-\d[\d:.,s]*)?$/i.test(t));
   if (!timeLike) return undefined;
   const [from, to] = timeLike.split('-');
@@ -334,7 +387,7 @@ function editDistance(a: string, b: string): number {
 }
 
 /** Comandos que valem a sugestão "Quis dizer ...?" (os nomes principais, não os apelidos). */
-const SUGGESTABLE = ['!som', '!fig', '!video', '!foto', '!roubar', '!ajuda', '!menu', '!painel', '!grupos', '!entrar', '!silenciar', '!ativar', '!pacote', '!auto', '!soadm', '!dono'];
+const SUGGESTABLE = ['!som', '!fig', '!video', '!foto', '!roubar', '!texto', '!salvar', '!ajuda', '!menu', '!painel', '!grupos', '!entrar', '!silenciar', '!ativar', '!pacote', '!auto', '!soadm', '!dono'];
 
 /**
  * "!fgi" → "!fig": comando digitado quase certo (uma letra a mais, a menos, trocada ou fora de ordem).
@@ -349,7 +402,7 @@ export function suggestCommand(text: string): string | undefined {
 
 /** `!som inteiro` mantém o quadro todo (com bordas transparentes); o padrão corta para preencher. */
 export function parseFit(text: string): FitMode {
-  return text.toLowerCase().split(/\s+/).slice(1).some(t => t === 'inteiro' || t === '!inteiro') ? 'inteiro' : 'cortar';
+  return withoutStickerText(text).toLowerCase().split(/\s+/).slice(1).some(t => t === 'inteiro' || t === '!inteiro') ? 'inteiro' : 'cortar';
 }
 
 /** contextInfo da mensagem (onde fica a mensagem citada, quando é uma resposta). */
@@ -386,6 +439,23 @@ export function findMedia(message: WAMessage): MediaSource | undefined {
     message: {
       key: { remoteJid: message.key.remoteJid, id: context.stanzaId, participant: context.participant ?? undefined },
       message: quotedContent,
+    },
+  };
+}
+
+/** Áudio da conversa ao qual a mensagem responde (mensagem de voz, áudio ou arquivo de som), para ser o som da figurinha. */
+export function findQuotedAudio(message: WAMessage): { message: WAMessage; fileLength: number } | undefined {
+  const context = contextOf(normalizeMessageContent(message.message));
+  const quoted = normalizeMessageContent(context?.quotedMessage);
+  const document = quoted?.documentMessage?.mimetype?.startsWith('audio/') ? quoted.documentMessage : undefined;
+  const audio = quoted?.audioMessage ?? document;
+  // Áudio de "ouvir uma vez" não vira figurinha: a pessoa mandou para ser ouvido uma vez só.
+  if (!audio || quoted?.audioMessage?.viewOnce || !context?.stanzaId) return undefined;
+  return {
+    fileLength: Number(audio.fileLength ?? 0),
+    message: {
+      key: { remoteJid: message.key.remoteJid, id: context.stanzaId, participant: context.participant ?? undefined },
+      message: quoted,
     },
   };
 }

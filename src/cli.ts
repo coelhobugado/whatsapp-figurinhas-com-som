@@ -1,18 +1,20 @@
 /**
  * Teste local sem WhatsApp: gera a figurinha e o áudio em ./saida
- *   npm run converter -- video.mp4 [--inteiro] [--trecho 0:42] [--trecho 0:42-0:47]
+ *   npm run converter -- video.mp4 [--inteiro] [--trecho 0:42] [--trecho 0:42-0:47] [--texto "cima | baixo"]
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { choppyNotice, clipLength, formatTime, parseClip } from './commands.js';
 import { createAnimatedSticker } from './convert.js';
 import { checkTools } from './ffmpeg.js';
+import { splitStickerText } from './sticker-text.js';
 
 const args = process.argv.slice(2);
 const trechoIndex = args.indexOf('--trecho');
 const trecho = trechoIndex >= 0 ? args[trechoIndex + 1] : undefined;
-const file = args.find((a, i) => !a.startsWith('--') && (trechoIndex < 0 || i !== trechoIndex + 1));
-if (!file) { console.error('Uso: npm run converter -- caminho/do/video.mp4 [--inteiro] [--trecho 0:42 | 0:42-0:47]'); process.exit(1); }
+const textoIndex = args.indexOf('--texto');
+const file = args.find((a, i) => !a.startsWith('--') && (trechoIndex < 0 || i !== trechoIndex + 1) && (textoIndex < 0 || i !== textoIndex + 1));
+if (!file) { console.error('Uso: npm run converter -- caminho/do/video.mp4 [--inteiro] [--trecho 0:42 | 0:42-0:47] [--texto "cima | baixo"]'); process.exit(1); }
 const clip = trecho ? parseClip(`!som ${trecho}`) : undefined;
 if (clip && 'error' in clip) { console.error(clip.error.replace(/\*/g, '')); process.exit(1); }
 const problems = await checkTools();
@@ -22,6 +24,7 @@ const started = performance.now();
 const result = await createAnimatedSticker(await readFile(file), {
   withAudio: true,
   fit: args.includes('--inteiro') ? 'inteiro' : 'cortar',
+  text: textoIndex >= 0 ? splitStickerText(args[textoIndex + 1] ?? '') : undefined,
   meta: { packName: process.env.STICKER_PACK_NAME ?? 'Criada por Dexter' },
   // Igual ao bot com um vídeo enviado: sem fim de trecho, até 30 s com som.
   startSeconds: clip?.start, maxSeconds: clipLength('som', true, clip?.seconds),

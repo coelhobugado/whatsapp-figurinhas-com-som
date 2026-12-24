@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp sound sticker bot, free and open source</title>
+<meta name="description" content="Send a video or a link with !som in your group and get back an animated sticker that plays the audio. One person installs it, everyone uses it. Free and open source.">
+<link rel="canonical" href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/en/">
+<link rel="alternate" hreflang="pt-BR" href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/">
+<link rel="alternate" hreflang="es" href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/es/">
+<link rel="alternate" hreflang="en" href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/en/">
+<link rel="alternate" hreflang="x-default" href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffd54f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b3b35" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Figurinhas com som">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="WhatsApp sound sticker bot, free and open source">
+<meta property="og:description" content="Send a video or a link with !som in your group and get back an animated sticker that plays the audio. One person installs it, everyone uses it. Free and open source.">
+<meta property="og:url" content="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/en/">
+<meta property="og:image" content="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Figurinhas com som">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/icone.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/figurinha-letras.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../estilo.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "Figurinhas com som",
+ "alternateName": "whatsapp-figurinhas-com-som",
+ "description": "Send a video or a link with !som in your group and get back an animated sticker that plays the audio. One person installs it, everyone uses it. Free and open source.",
+ "url": "https://coelhobugado.github.io/whatsapp-figurinhas-com-som/en/",
+ "image": "https://coelhobugado.github.io/whatsapp-figurinhas-com-som/assets/social-preview.png",
+ "applicationCategory": "MultimediaApplication",
+ "operatingSystem": "Windows, macOS, Linux, Android",
+ "downloadUrl": "https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip",
+ "license": "https://opensource.org/license/mit",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "BRL"
+ },
+ "author": {
+  "@type": "Person",
+  "name": "Gabriel Fonseca Silva"
+ },
+ "sameAs": "https://github.com/coelhobugado/whatsapp-figurinhas-com-som"
+}
+</script>
+</head>
+<body>
+<a class="pula" href="#conteudo">Skip to content</a>
+<header class="topo"><div class="largura">
+<a class="marca" href="./" lang="pt-BR"><img src="../assets/icone.svg" alt="" width="40" height="40"><span>Figurinhas com som</span></a>
+<nav aria-label="Language"><ul><li><a href="../" lang="pt-BR" hreflang="pt-BR">Português</a></li><li><a href="../es/" lang="es" hreflang="es">Español</a></li><li><a href="../en/" lang="en" hreflang="en" aria-current="page">English</a></li></ul></nav>
+</div></header>
+<main id="conteudo">
+<section class="abertura"><div class="heroi largura">
+<div class="chamada">
+<h1><span>The sound</span> <span>sticker bot</span> <span>for your</span> <span>group chat</span></h1>
+<p class="sub">One person installs it, everyone uses it. Somebody sends a video or a link with <code lang="pt-BR">!som</code> and the bot sends back an animated sticker that plays the audio.</p>
+<p class="acoes"><a class="botao" href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip">Download the bot (ZIP)</a><a class="segundo" href="#instalar">How to install</a></p>
+<p class="miudo">It’s free and open source. Runs on Windows, macOS, Linux and Android.</p>
+</div>
+<div class="demo">
+<div class="balao eu-fala"><span class="so-leitor">You: </span><p class="cmd" lang="pt-BR">!som 1:10-1:14</p></div>
+<div class="descolar"><div class="adesivo"><video controls loop playsinline preload="none" poster="../assets/capa.webp" width="512" height="512" aria-label="Sticker of a running llama, with sound, 4 seconds"><source src="../assets/exemplo-lhama.mp4" type="video/mp4"></video></div></div>
+<p class="legenda">Press play with your sound on. The chat around it is just an illustration.<br><span>Scene from <a lang="en" href="https://studio.blender.org/projects/caminandes/">Caminandes: Llama Drama</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</span></p>
+</div>
+</div></section>
+<section class="uso" aria-labelledby="t-uso">
+<div class="largura">
+<h2 id="t-uso">How it works in a group</h2>
+<p class="intro">Only the person who looks after the bot installs anything. Everyone else just types the command in the chat. Commands and the bot’s replies are in Portuguese: “som” means “sound”.</p>
+<article class="cena">
+<div class="nota"><h3>A video becomes a sticker</h3><p>Send the video with the caption <code lang="pt-BR">!som</code>. You can also reply to a video that’s already in the chat. You get the whole thing, up to 30 seconds.</p></div>
+<ul class="conversa"><li class="outro"><div class="balao com-midia"><b class="quem">Maya</b><span class="midia"><img src="../assets/lhama-corre.webp" alt="Video" width="360" height="360" loading="lazy"><svg class="toca" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#2b1a14" fill-opacity=".78"/><path d="M19 15v18l15-9z" fill="#fff"/></svg></span><p class="cmd" lang="pt-BR">!som</p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><span class="so-leitor">Bot: </span><span class="figu"><img src="../assets/lhama-corre.webp" alt="Sticker of the running llama" width="360" height="360" loading="lazy"><span class="tem-som"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15.5 8.5q3 3.5 0 7M18.5 5.5q5 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="so-leitor">with sound</span></span></span></li></ul>
+</article>
+<article class="cena">
+<div class="nota"><h3>Just the good part of a link</h3><p>Paste a YouTube, TikTok, Instagram or X link and say where to start. The bot uses 10 seconds from there. To pick the end too, type <code lang="pt-BR">!som 0:42-1:05</code>.</p></div>
+<ul class="conversa"><li class="eu"><div class="balao"><span class="so-leitor">You: </span><p class="cmd" lang="pt-BR">!som 0:42 <span class="link">https://youtube.com/watch?v=…</span></p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><span class="so-leitor">Bot: </span><span class="figu"><img src="../assets/capa.webp" alt="Sticker of the running llama" width="360" height="360" loading="lazy"><span class="tem-som"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15.5 8.5q3 3.5 0 7M18.5 5.5q5 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="so-leitor">with sound</span></span></span></li></ul>
+</article>
+<article class="cena">
+<div class="nota"><h3>Your friend’s voice, your photo</h3><p>Reply to a voice message with a photo from your gallery and the caption <code lang="pt-BR">!som</code>. The sticker comes out with your photo and their voice.</p></div>
+<ul class="conversa"><li class="outro"><div class="balao"><b class="quem">Sam</b><span class="voz"><svg class="onda" viewBox="0 0 120 24" width="120" height="24" aria-hidden="true"><path d="M2 10v4M8 7v10M14 9v6M20 3v18M26 6v12M32 10v4M38 8v8M44 2v20M50 5v14M56 9v6M62 11v2M68 7v10M74 4v16M80 8v8M86 10v4M92 6v12M98 9v6M104 10v4M110 8v8M116 11v2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span>0:08</span></span><span class="so-leitor">Voice message, 8 seconds</span></div></li><li class="outro"><div class="balao com-midia"><b class="quem">Leo</b><span class="cita"><span class="so-leitor">replying to </span><b>Sam</b> Voice message, 8 seconds</span><span class="midia"><img src="../assets/lhama-perto.webp" alt="Photo of a llama" width="360" height="360" loading="lazy"></span><p class="cmd" lang="pt-BR">!som</p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><span class="so-leitor">Bot: </span><span class="figu"><img src="../assets/lhama-perto.webp" alt="Sticker of the llama" width="360" height="360" loading="lazy"><span class="tem-som"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15.5 8.5q3 3.5 0 7M18.5 5.5q5 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="so-leitor">with sound</span></span></span></li></ul>
+</article>
+<article class="cena">
+<div class="nota"><h3>The group’s collection</h3><p>Reply to a sticker with <code lang="pt-BR">!salvar risada</code> (“save laugh”). From then on, anyone in the group sends <code lang="pt-BR">!risada</code> and the bot posts it, sound included. Pick any name you like; each group has its own collection.</p></div>
+<ul class="conversa"><li class="eu"><div class="balao"><span class="so-leitor">You: </span><span class="cita"><span class="so-leitor">replying to </span><b>Bot</b> Sticker of the llama</span><p class="cmd" lang="pt-BR">!salvar risada</p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><div class="balao"><span class="so-leitor">Bot: </span><p lang="pt-BR">Salvei com som! Agora é só mandar <b>!risada</b> aqui. Todas: <b>!colecao</b></p></div></li><li class="outro"><div class="balao"><b class="quem">Sam</b><p class="cmd" lang="pt-BR">!risada</p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><span class="so-leitor">Bot: </span><span class="figu"><img src="../assets/lhama-perto.webp" alt="Sticker of the llama" width="360" height="360" loading="lazy"><span class="tem-som"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15.5 8.5q3 3.5 0 7M18.5 5.5q5 6.5 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="so-leitor">with sound</span></span></span></li></ul>
+</article>
+<article class="cena">
+<div class="nota"><h3>Text on top and bottom</h3><p>Use <code lang="pt-BR">!texto</code> as a photo caption or as a reply to a photo. The <code lang="pt-BR">|</code> bar splits the top line from the bottom one. This one has no sound.</p></div>
+<ul class="conversa"><li class="outro"><div class="balao com-midia"><b class="quem">Maya</b><span class="midia"><img src="../assets/lhama-corre.webp" alt="Photo of a llama" width="360" height="360" loading="lazy"></span><p class="cmd" lang="pt-BR">!texto friday | here I come</p></div></li><li class="do-bot"><img class="rosto" src="../assets/icone.svg" alt="" width="32" height="32"><span class="so-leitor">Bot: </span><span class="figu"><img src="../assets/texto-en.webp" alt="Llama sticker with FRIDAY at the top and HERE I COME at the bottom" width="360" height="360" loading="lazy"></span></li></ul>
+</article>
+<p class="mais">Those are the main ones. Send <code lang="pt-BR">!menu</code> to the bot on WhatsApp for the rest, or see the <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som#comandos">full command list</a> (in Portuguese).</p>
+</div>
+</section>
+<section class="instalar largura" id="instalar" aria-labelledby="t-inst">
+<div class="lado">
+<h2 id="t-inst">Install on Windows</h2>
+<p class="intro">You need a computer and a WhatsApp number for the bot, preferably not your own. The program itself is in Portuguese.</p>
+<p><a class="botao" href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip">Download the bot (ZIP)</a></p>
+</div>
+<div>
+<ol class="passos">
+<li><h3>Download the ZIP</h3><p><a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip">Get the latest version</a> and extract the folder.</p></li><li><h3>Open INICIAR-WINDOWS.bat</h3><p>Double-click it. If you see “Windows protected your PC”, choose More info, then Run anyway.</p></li><li><h3>Let it set itself up</h3><p>It installs whatever is missing and asks what name should appear on the stickers.</p></li><li><h3>Scan the QR code</h3><p>It opens in your browser. On the bot’s phone, go to Settings, Linked devices, Link a device.</p></li>
+</ol>
+<p class="depois">That’s it. Send a video with <code lang="pt-BR">!som</code> to the bot’s number. If it works, add that number to your group. Next time, just open the same file; to stop the bot, close the black window.</p>
+<h3>Not on Windows?</h3>
+<ul class="outros"><li><a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som#instala%C3%A7%C3%A3o">macOS and Linux</a>: download the same ZIP and run one command in the Terminal.</li><li><a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som#termux-android">Android, no computer</a>: through the Termux app, linking with a code instead of a QR. Each sticker takes a bit longer.</li></ul>
+<p class="aviso">Those instructions are in Portuguese. There is also a <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som#english">summary in English</a>.</p>
+<p>Stuck on a step? <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/discussions">Ask on GitHub</a>.</p>
+</div>
+</section>
+<div class="verdades largura">
+<section aria-labelledby="t-lim" class="limites">
+<h2 id="t-lim">Know this first</h2>
+<dl>
+<div><dt>The number could get blocked</dt><dd>This isn’t an official app, and WhatsApp may block numbers that use automation. Go easy on it and use a separate number.</dd></div>
+<div><dt>The computer has to stay on</dt><dd>While the bot is closed, nobody gets stickers. When it’s back, it answers what arrived in the last 3 hours.</dd></div>
+<div><dt>Sound lasts up to 30 seconds</dt><dd>That’s WhatsApp’s limit. Stickers without sound last up to 10 seconds.</dd></div>
+<div><dt>A WhatsApp update could break the sound</dt><dd>The format isn’t official. If that happens, the bot sends the sticker without sound and tells you why.</dd></div>
+</dl>
+</section>
+<section aria-labelledby="t-conf" class="confianca">
+<h2 id="t-conf">Can I trust it?</h2>
+<dl>
+<div><dt>Your videos don’t go through a conversion service</dt><dd>Conversion happens on the computer where the bot is installed. Links are downloaded straight from the platform; the one exception is TikTok, where one of the fallbacks uses the SSSTik site.</dd></div>
+<div><dt>Anyone can read the code</dt><dd>It’s all <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som">on GitHub</a> under the MIT license. The bot updates itself, but only to versions published there, and you can turn that off.</dd></div>
+<div><dt>You choose who uses it</dt><dd>You can allow only certain numbers. Group admins can mute the bot or make it admins-only.</dd></div>
+</dl>
+</section>
+</div>
+<section class="faq largura" aria-labelledby="t-faq">
+<h2 id="t-faq">Common questions</h2>
+<div>
+<details><summary>Doesn’t WhatsApp do this already?</summary><p>It’s starting to. Since November 2026, WhatsApp has been gradually letting some people make stickers with sound from a video in their gallery. The bot doesn’t depend on that, and it also makes stickers straight from a link, with the part you choose, right in the group.</p></details>
+<details><summary>Can I use my own number?</summary><p>Yes, but a separate one is safer. On your own number, the bot also responds to commands you type in any chat.</p></details>
+<details><summary>Does the bot need to be a group admin?</summary><p>No. And admins can manage it by sending <code lang="pt-BR">!painel</code> (“panel”) in the group.</p></details>
+<details><summary>Can I send the sticker to another chat?</summary><p>Yes. You can forward it like any other.</p></details>
+<details><summary>Why did my sticker arrive without sound?</summary><p>The video had no audio track, the audio was silent, or WhatsApp rejected the version with sound. The bot tells you which.</p></details>
+<details><summary>How long does it take?</summary><p>On a computer, roughly 3 to 8 seconds per sticker. On a phone with Termux, 10 to 20.</p></details>
+</div>
+</section>
+</main>
+<footer>
+<div class="largura">
+<p class="gh"><a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som">View on GitHub</a></p>
+<p>Open source under the <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/blob/main/LICENSE">MIT license</a>.</p>
+<p>This project is not affiliated with WhatsApp or Meta.</p>
+<p>Scene from <a lang="en" href="https://studio.blender.org/projects/caminandes/">Caminandes: Llama Drama</a> (Pablo Vazquez, Beorn Leonard and Francesco Siddi; music and sound by Jan Morgenstern), © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The llama video and images on this page come from a cropped 4-second clip; we added text to one of them.</p>
+</div>
+</footer>
+</body>
+</html>

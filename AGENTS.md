@@ -84,6 +84,9 @@ atualizar à mão uma vez (baixar o ZIP de novo mantendo `sessao/` e `.env`, ou 
 | `!video` | `!vídeo`, `!mp4`, `!v` | **Respondendo a uma figurinha**: vira MP4 (com o som se for figurinha com som; animada sem som vira GIF; de imagem, vídeo parado de 5 s). `preto` muda o fundo |
 | `!foto` | `!img`, `!imagem`, `!toimg` | Respondendo a uma figurinha: vira foto JPEG (primeiro quadro). `preto` muda o fundo |
 | `!roubar` | `!renomear`, `!take`, `!rename`, `!steal` | Respondendo a uma figurinha: `!roubar Pacote \| Autor` devolve a mesma figurinha com outro nome (mantém emojis e som). Sem figurinha citada ou sem nome, responde `STEAL_HELP` explicando como se faz (`parseStealArgs` em `src/commands.ts`, `handleSteal` em `src/bot.ts`) |
+| `!som` com áudio da conversa | — | A foto ou vídeo é mandada **respondendo ao áudio** (`findQuotedAudio`), ou em dois passos: responder ao áudio com `!som` e, em até 10 min, `!som` na foto (`chosenAudio` em `src/bot.ts`). Usa o mesmo caminho do `!img+som` (`handleLinkedAudio`). Áudio de ouvir uma vez é ignorado |
+| `!texto` | `!txt` | Figurinha comum com texto: `!texto baixo` ou `!texto cima \| baixo`. Em `!som`, `!fig`, `!img+som` e `!vid+som`, o texto vai entre aspas (`parseStickerText`). Vale também respondendo a figurinha parada |
+| `!salvar` | `!guardar`, `!save` | Respondendo a uma figurinha: guarda na coleção da conversa; `!<nome>` manda de novo (comando interno `salva`). `!colecao` (`!salvas`) lista; `!apagar <nome>`: quem salvou, adms ou dono |
 | `!ajuda` | `!menu`, `!help`, `!comandos` | Menu curto (`helpText` em `src/commands.ts`): uma linha a mais para adms (`!painel`) e para o dono (`!dono`). Tópicos: `!ajuda link/imgsom/trecho/video/limites/roubar/painel/dono`. Comando quase certo (`!fgi`) recebe "Quis dizer !fig?" (`suggestCommand`) |
 | `!dono` | `!owner` | **Só dono**: painel numa enquete (`sendOwnerHub`) com conexão, fila, grupos, privado e atalhos |
 | `!atualizar` | `!update` | **Só dono** (número do bot ou `ADMIN_NUMBERS`): atualiza agora; `off`/`on` desliga/liga a automática |
@@ -133,6 +136,8 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/convert.ts` | Vídeo → WebP animado 512×512 (≤ 500 KB sem som; ≤ 1 MB e até 30 s com som) + áudio Ogg/Opus. Escada de qualidade `LADDER` e estimativa por amostras |
 | `src/ffmpeg.ts` | Roda FFmpeg/ffprobe sem shell, `checkTools()`, `ConversionError` (mensagem para usuário) vs `ToolError` (só log) |
 | `src/sound-sticker.ts` | Monta e envia a figurinha com som (`wrapSoundSticker`, com os campos do Baileys 7.2.2+), calcula o `streamingSidecar` |
+| `src/sticker-text.ts` + `src/letras.json` | Texto na figurinha: quebra as linhas e desenha a camada RGBA em JS puro (o `drawtext` falta em vários FFmpeg). `letras.json` é o contorno da fonte Archivo (OFL, `src/letras-LICENCA.txt`); não tem emoji |
+| `src/collection.ts` | Coleção de figurinhas por conversa em `dados/colecao/` (arquivos `.webp`/`.ogg` + `indice.json`, sem telefone nem id do grupo). Até 60 e 50 MB por conversa, 1 GB no total |
 | `src/webp.ts` | Lê WebP e grava o nome do pacote (EXIF) |
 | `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube/X para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). No X, a 1ª fonte é o endereço público de incorporar posts (`cdn.syndication.twimg.com`, sem biblioteca); post privado ou sensível só pelo `yt-dlp`, e com login nem ele. Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
 | `src/queue.ts` | `FairQueue`: vários pedidos em paralelo, vez da conversa menos atendida, nunca dois da mesma pessoa juntos, limites por pessoa/conversa/total, tempo máximo |
@@ -158,6 +163,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget ou download portátil sem administrador, npm ci, .env, abre o QR) |
 | `iniciar-mac-linux.sh` | O mesmo para macOS/Linux |
 | `iniciar-alpine.sh` + `scripts/ffmpeg-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm/FFmpeg, prepara `.env` e liga o bot. O auxiliar compila o FFmpeg oficial só quando nenhum instalado lê figurinha animada (`--atualizar` força a versão mais nova, `--verificar` só mostra, `--pasta` diz ao inicializador qual usar) |
+| `site/` + `.github/workflows/site.yml` | Página de apresentação (pt-BR, `es/`, `en/`), HTML puro sem etapa de montagem. Publicada à mão no GitHub Pages; fica fora do pacote da versão (`.gitattributes`). Mudou comando ou limite? Atualize os três idiomas |
 | `scripts/bench.ts` | `npm run bench -- video.mp4` — mede tempo de cada etapa |
 | `test/*.test.ts` | Testes (`node --test`), usam FFmpeg de verdade |
 

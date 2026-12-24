@@ -1,6 +1,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ConversionError, ffmpeg, probe, ToolError, ToolMissingError, withTempDir } from './ffmpeg.js';
+import { renderStickerText, type StickerText } from './sticker-text.js';
 import { addStickerMetadata, inspectWebp, type StickerMetadata } from './webp.js';
 
 /** Limites das figurinhas do WhatsApp (repositório oficial WhatsApp/stickers). */
@@ -48,6 +49,8 @@ export type FitMode = 'cortar' | 'inteiro';
 export type StickerOptions = {
   fit?: FitMode;
   meta?: StickerMetadata;
+  /** Texto por cima da imagem (em cima e/ou embaixo). */
+  text?: StickerText;
   /** Também extrai o áudio (em paralelo com a imagem). */
   withAudio?: boolean;
   /** Permite animação de até 30 s quando o áudio será fornecido separadamente. */
@@ -160,8 +163,23 @@ function stepFilter(fit: FitMode, [fps, , detail]: readonly [number, number, num
   return steps.filter(Boolean).join(',');
 }
 
-async function encodeWebp(source: string, output: string, filter: string, quality: number, timeoutMs = 120_000): Promise<number> {
-  await ffmpeg(['-loglevel', 'error', '-i', source, '-an', '-vf', filter,
+/** Grava a camada do texto num arquivo que o FFmpeg lê sem precisar de decodificador (pixels crus). */
+async function writeTextLayer(dir: string, text: StickerText | undefined): Promise<string | undefined> {
+  if (!text) return undefined;
+  const layer = join(dir, 'texto.rgba');
+  await writeFile(layer, renderStickerText(text));
+  return layer;
+}
+
+/** Filtro sozinho ou, com texto, a camada por cima do resultado dele (o último quadro da camada vale para a animação toda). */
+function filterArgs(filter: string, layer?: string, transparent = false): string[] {
+  if (!layer) return ['-vf', filter];
+  return ['-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${STICKER_SIZE}x${STICKER_SIZE}`, '-framerate', '1', '-i', layer,
+    '-filter_complex', `[0:v:0]${filter}[imagem];[imagem][1:v]overlay=0:0:eof_action=repeat:format=auto,format=${transparent ? 'yuva420p' : 'yuv420p'}[final]`, '-map', '[final]'];
+}
+
+async function encodeWebp(source: string, output: string, filter: string[], quality: number, timeoutMs = 120_000): Promise<number> {
+  await ffmpeg(['-loglevel', 'error', '-i', source, ...filter, '-an',
     '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', String(quality), '-compression_level', '4',
     '-loop', '0', '-f', 'webp', output], timeoutMs);
   return (await stat(output)).size;
@@ -232,7 +250,7 @@ export async function stillToAnimated(webp: Buffer, durationMs: number): Promise
 }
 
 /** Foto → figurinha estática (WebP 512×512, até 100 KB). */
-export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar', meta?: StickerMetadata): Promise<StickerResult> {
+export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar', meta?: StickerMetadata, text?: StickerText): Promise<StickerResult> {
   checkInput(input);
   return withTempDir(async dir => {
     const source = join(dir, 'entrada'), output = join(dir, 'figurinha.webp');
@@ -244,8 +262,9 @@ export async function createStaticSticker(input: Buffer, fit: FitMode = 'cortar'
     const filter = fit === 'cortar'
       ? `scale=${S}:${S}:force_original_aspect_ratio=increase:flags=lanczos,crop=${S}:${S},setsar=1`
       : `scale=${S}:${S}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad=${S}:${S}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1`;
+    const layer = await writeTextLayer(dir, text);
     for (const quality of [80, 65, 50, 35, 20]) {
-      await ffmpeg(['-loglevel', 'error', '-i', source, '-frames:v', '1', '-vf', filter,
+      await ffmpeg(['-loglevel', 'error', '-i', source, ...filterArgs(filter, layer, true), '-frames:v', '1',
         '-c:v', 'libwebp', '-quality', String(quality), '-compression_level', '6', '-f', 'webp', output], 30_000);
       const sticker = withMetadata(await readFile(output), meta);
       if (sticker.length <= MAX_STATIC_BYTES) {
@@ -327,6 +346,10 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     const baseInfo = await probe(base);
     const w = baseInfo.width ?? STICKER_SIZE, h = baseInfo.height ?? STICKER_SIZE;
 
+    const layer = await writeTextLayer(dir, options.text);
+    const stepArgs = (step: readonly [number, number, number], prefix?: string) =>
+      filterArgs(stepFilter(fit, step, w, h, prefix), layer, fit === 'inteiro');
+
     // 2. Estimativa: amostra de três janelas curtas (começo, meio, fim), ~1,5 s de vídeo.
     //    Busca binária pelo melhor degrau que deve caber: 2–3 amostras em vez de codificar tudo.
     let first = 0;
@@ -335,7 +358,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
       // Entre aspas simples as vírgulas fazem parte da expressão, não separam filtros.
       const select = `select='between(t,0,${win})+between(t,${mid.toFixed(2)},${(mid + win).toFixed(2)})+between(t,${end.toFixed(2)},${seconds.toFixed(2)})',setpts=N/${baseFps}/TB`;
       const fitsEstimate = async (i: number) => {
-        const size = await encodeWebp(base, join(dir, `amostra-${i}.webp`), stepFilter(fit, LADDER[i]!, w, h, select), LADDER[i]![1], 60_000);
+        const size = await encodeWebp(base, join(dir, `amostra-${i}.webp`), stepArgs(LADDER[i]!, select), LADDER[i]![1], 60_000);
         return size * seconds / (3 * win) <= limit * 0.85;
       };
       // Duas rodadas de duas amostras em paralelo (7 degraus):
@@ -355,7 +378,7 @@ export async function createAnimatedSticker(input: Buffer, options: StickerOptio
     //    Se errou para baixo (sobrou muito espaço), sobe até dois degraus: a figurinha fica mais fluida e nítida.
     const encodeStep = async (i: number) => {
       const output = join(dir, `final-${i}.webp`), step = LADDER[i]!;
-      const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepFilter(fit, step, w, h), step[1]));
+      const size = await timed(`codificar (degrau ${i + 1})`, () => encodeWebp(base, output, stepArgs(step), step[1]));
       return { i, output, size };
     };
     let chosen: { i: number; output: string; size: number } | undefined;
