@@ -33,15 +33,39 @@ tem npm || erro 'O npm não foi encontrado. Instale o pacote npm com apk.'
 ok "Node.js $(node -v) e npm $(npm -v)"
 
 passo 'Conferindo o FFmpeg'
-sh scripts/ffmpeg-alpine.sh
-if [ -x /usr/local/bin/ffmpeg ] && [ -x /usr/local/bin/ffprobe ]; then
-  export FFMPEG_PATH=/usr/local/bin/ffmpeg FFPROBE_PATH=/usr/local/bin/ffprobe
-elif [ -x /usr/bin/ffmpeg ] && [ -x /usr/bin/ffprobe ]; then
-  export FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe
+# Se a compilação não deu certo, só tenta de novo quando as dependências forem reinstaladas
+# (o bot foi atualizado), e não a cada abertura.
+ffmpeg_falhou=''
+[ ! -f node_modules/.alpine-ffmpeg-falhou ] || ffmpeg_falhou=1
+procurar_ffmpeg() { situacao=0; pasta_ffmpeg="$(sh scripts/ffmpeg-alpine.sh --pasta)" || situacao=$?; }
+if grep -q '^FFMPEG_PATH=.' .env 2>/dev/null; then
+  ok 'usando o FFmpeg indicado no .env'
 else
-  erro 'FFmpeg ou ffprobe não ficou disponível após a instalação.'
+  procurar_ffmpeg
+  if [ "$situacao" -eq 1 ] || { [ "$situacao" -ne 0 ] && [ -z "$ffmpeg_falhou" ]; }; then
+    (apk_instalar ffmpeg) || true   # entre parênteses: sem sudo/doas, só esta parte falha
+    procurar_ffmpeg
+  fi
+  if [ "$situacao" -eq 1 ] || { [ "$situacao" -ne 0 ] && [ -z "$ffmpeg_falhou" ]; }; then
+    printf '%s\n' '   Nenhum FFmpeg instalado abre figurinha animada (!video e !foto). Vou compilar o oficial.' \
+      '   Só acontece uma vez e pode levar uns 10 minutos. A senha pode ser pedida de novo no fim.' \
+      '   Para pular, aperte Ctrl + C.'
+    # Com um comando no trap, o Ctrl + C encerra só a compilação, e não este inicializador.
+    trap : INT
+    sh scripts/ffmpeg-alpine.sh || ffmpeg_falhou=1
+    trap - INT
+    procurar_ffmpeg
+  fi
+  [ "$situacao" -ne 1 ] || erro 'Não consegui instalar um FFmpeg com libwebp, libopus e libx264. Confira o erro acima.'
+  export FFMPEG_PATH="$pasta_ffmpeg/ffmpeg" FFPROBE_PATH="$pasta_ffmpeg/ffprobe"
+  versao_ffmpeg="$("$FFMPEG_PATH" -version | sed -n '1s/^ffmpeg version //p' | cut -d' ' -f1)"
+  if [ "$situacao" -eq 0 ]; then ffmpeg_falhou=''; ok "FFmpeg $versao_ffmpeg completo ($FFMPEG_PATH)"
+  else
+    ok "FFmpeg $versao_ffmpeg ($FFMPEG_PATH)"
+    printf '%s\n' '   As figurinhas funcionam; só !video e !foto de figurinha animada ficam de fora.' \
+      '   Para tentar de novo: sh scripts/ffmpeg-alpine.sh'
+  fi
 fi
-ok "FFmpeg $($FFMPEG_PATH -version | sed -n '1s/^ffmpeg version //p' | cut -d' ' -f1) completo ($FFMPEG_PATH)"
 
 APK_SEM_PROMPT=1 apk_instalar yt-dlp >/dev/null 2>&1 || true
 if tem yt-dlp; then ok 'yt-dlp disponível'; else printf '%s\n' '   yt-dlp opcional não instalado: alguns links podem falhar.'; fi
@@ -54,6 +78,7 @@ if [ ! -f node_modules/.alpine-install-ok ] || [ package-lock.json -nt node_modu
   npm ci --no-audit --no-fund --omit=peer --ignore-scripts
   touch node_modules/.alpine-install-ok
 fi
+if [ -n "$ffmpeg_falhou" ]; then touch node_modules/.alpine-ffmpeg-falhou; else rm -f node_modules/.alpine-ffmpeg-falhou; fi
 ok 'dependências prontas'
 
 passo 'Conferindo a configuração (.env)'

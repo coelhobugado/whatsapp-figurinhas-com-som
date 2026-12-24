@@ -35,16 +35,41 @@ jobs:
             npm test'   # sem typecheck: o TypeScript fica de fora da instalação do Termux (--omit=peer)
 
   # O inicializador do Alpine e os mesmos testes, com os pacotes do apk (o FFmpeg de lá ainda não lê WebP animado).
+  # Sem acesso a ffmpeg.org, a compilação falha: o bot precisa abrir com o FFmpeg do apk
+  # e não pode tentar de novo na abertura seguinte.
   alpine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Testes no Alpine
+      - name: Testes no Alpine com o FFmpeg do apk
+        run: |
+          docker run --rm --add-host ffmpeg.org:127.0.0.1 -v "$PWD:/projeto:ro" alpine:3.23 sh -c '
+            set -e
+            cp -r /projeto /root/bot && cd /root/bot
+            sh iniciar-alpine.sh --so-preparar
+            sh iniciar-alpine.sh --so-preparar > segunda.txt 2>&1 || { cat segunda.txt; exit 1; }
+            cat segunda.txt
+            if grep -q "Vou compilar" segunda.txt; then echo "tentou compilar de novo"; exit 1; fi
+            apk add --no-cache git   # os testes do atualizador usam o git
+            ffmpeg -hide_banner -version | head -n 1
+            npm test'
+
+  # Compila o FFmpeg oficial de verdade (uns 10 minutos).
+  alpine-compila:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes no Alpine com o FFmpeg compilado
         run: |
           docker run --rm -v "$PWD:/projeto:ro" alpine:3.23 sh -c '
             set -e
             cp -r /projeto /root/bot && cd /root/bot
             sh iniciar-alpine.sh --so-preparar
+            test "$(sh scripts/ffmpeg-alpine.sh --pasta)" = /usr/local/bin
+            ffmpeg -hide_banner -protocols 2>/dev/null | grep -qw https
+            ffmpeg -hide_banner -decoders 2>/dev/null | grep -qw png
+            ffmpeg -hide_banner -decoders 2>/dev/null | grep -qw libdav1d
             apk add --no-cache git   # os testes do atualizador usam o git
             ffmpeg -hide_banner -version | head -n 1
             npm test'

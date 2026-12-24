@@ -41,7 +41,7 @@ O usuário típico **não é programador**. Ele quer o bot funcionando e talvez 
   e liga o bot abrindo o QR no navegador. Se o Windows mostrar "O Windows protegeu o computador":
   **Mais informações › Executar assim mesmo**. Se disser que não achou o FFmpeg logo após instalar: fechar e abrir de novo.
 - **macOS/Linux:** `bash iniciar-mac-linux.sh` na pasta do projeto (usa Homebrew/apt quando possível).
-- **Alpine e derivados com `apk`:** `sh iniciar-alpine.sh` na pasta do projeto (independente do inicializador macOS/Linux e de Bash; detecta `apk` sem conferir nome ou versão do sistema). Atualiza os pacotes necessários com `apk add --upgrade`; quando o FFmpeg não tem os recursos exigidos ou há versão estável nova, baixa o código oficial assinado, compila e instala em `/usr/local`, então fixa os caminhos usados pelo bot. Tenta atualizar `yt-dlp` sem pedir senha em cada abertura. Instala npm com `--omit=peer --ignore-scripts` para evitar a compilação de `canvas`/`sharp`; repete a instalação se uma tentativa falhou.
+- **Alpine e derivados com `apk`:** `sh iniciar-alpine.sh` na pasta do projeto (independente do inicializador macOS/Linux e de Bash; detecta `apk` sem conferir nome ou versão do sistema). Atualiza os pacotes necessários com `apk add --upgrade`; usa o FFmpeg do `apk` se ele tiver o leitor `webp_anim` (9.0+); senão, `scripts/ffmpeg-alpine.sh` baixa o código oficial assinado, compila (uns 10 min, uma vez só, `Ctrl + C` pula) e instala em `/usr/local`. Se falhar, o bot abre com o FFmpeg do `apk`, sem `!video`/`!foto` de figurinha animada, e só tenta de novo quando o `npm ci` rodar outra vez (marca em `node_modules/.alpine-ffmpeg-falhou`). Respeita `FFMPEG_PATH` do `.env`. Tenta atualizar `yt-dlp` sem pedir senha em cada abertura. Instala npm com `--omit=peer --ignore-scripts` para evitar a compilação de `canvas`/`sharp`; repete a instalação se uma tentativa falhou.
 - Os três inicializadores aceitam um modo de teste que prepara tudo sem ligar o bot: `scripts/iniciar.ps1 -SoPreparar` / `bash iniciar-mac-linux.sh --so-preparar` / `sh iniciar-alpine.sh --so-preparar`.
 
 **Caminho manual (se o fácil falhar):**
@@ -157,7 +157,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/cli.ts` | `npm run converter -- video.mp4 [--trecho 0:42-0:47]` — testa a conversão sem WhatsApp, grava em `saida/` |
 | `INICIAR-WINDOWS.bat` + `scripts/iniciar.ps1` | Instalador/inicializador de 1 clique no Windows (winget ou download portátil sem administrador, npm ci, .env, abre o QR) |
 | `iniciar-mac-linux.sh` | O mesmo para macOS/Linux |
-| `iniciar-alpine.sh` + `scripts/ffmpeg-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm, chama o auxiliar que consulta, verifica a assinatura, compila e testa o FFmpeg quando necessário, prepara `.env` e liga o bot |
+| `iniciar-alpine.sh` + `scripts/ffmpeg-alpine.sh` | Inicializador independente para Alpine e derivados: detecta `apk`, instala Node.js/npm/FFmpeg, prepara `.env` e liga o bot. O auxiliar compila o FFmpeg oficial só quando nenhum instalado lê figurinha animada (`--atualizar` força a versão mais nova, `--verificar` só mostra, `--pasta` diz ao inicializador qual usar) |
 | `scripts/bench.ts` | `npm run bench -- video.mp4` — mede tempo de cada etapa |
 | `test/*.test.ts` | Testes (`node --test`), usam FFmpeg de verdade |
 
@@ -226,4 +226,4 @@ npm test                                   # só testes
 npm run check                              # tipos + testes (o mesmo da CI)
 ```
 
-Requisitos: Node ≥ 22.12, FFmpeg + ffprobe com libwebp, libopus, libx264. CI: `.github/workflows/test.yml` (Ubuntu com `npm run check`; Termux e Alpine com o inicializador e `npm test`).
+Requisitos: Node ≥ 22.12, FFmpeg + ffprobe com libwebp, libopus, libx264. CI: `.github/workflows/test.yml` (Ubuntu com `npm run check`; Termux e Alpine com o inicializador e `npm test`; o Alpine roda duas vezes: sem conseguir compilar o FFmpeg, e compilando).
