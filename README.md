@@ -7,11 +7,12 @@
 <p align="center">
   <b>Bot de WhatsApp que transforma qualquer vídeo em figurinha animada com som.</b><br>
   Até de um <b>link do YouTube, TikTok, Instagram ou X</b>, começando no <b>segundo exato</b> que você quiser.<br>
-  <i>WhatsApp sound sticker bot: turn any video (or YouTube/TikTok/Instagram/X link) into an animated sticker with audio. <a href="#english">English below</a>.</i>
+  <i>WhatsApp sound sticker bot: turn any video (or YouTube/TikTok/Instagram/X link) into an animated sticker with audio. <a href="#english">English below</a> · <a href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/en/">Website</a> · <a href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/es/">Español</a>.</i>
 </p>
 
 <p align="center">
   <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/releases/latest/download/whatsapp-figurinhas-com-som.zip"><b>⬇️ Baixar o bot (ZIP)</b></a> ·
+  <a href="https://coelhobugado.github.io/whatsapp-figurinhas-com-som/"><b>🌐 Site</b></a> ·
   <a href="#instalação">Como instalar</a> ·
   <a href="#termux-android">Termux (Android)</a> ·
   <a href="https://github.com/coelhobugado/whatsapp-figurinhas-com-som/discussions">Dúvidas</a>
@@ -33,7 +34,7 @@ https://github.com/user-attachments/assets/82f4b32d-e5ba-4efd-a42c-bea1914410c9
 
 <p align="center">
   <sub>🔊 <b>Aperte o play com o som ligado.</b> A figurinha e o som são de verdade, gerados pelo bot em 3,6 s com <code>!som 1:10-1:14</code>; a conversa em volta é uma ilustração.<br>
-  Cena do curta <a href="https://studio.blender.org/projects/caminandes/">Caminandes: Llama Drama</a> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
+  Cena do curta <a href="https://commons.wikimedia.org/wiki/File:Caminandes-_Llama_Drama_-_Short_Movie.ogv">Caminandes: Llama Drama</a> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 </p>
 
 ## O que é
@@ -565,6 +566,6 @@ Scan the QR code in the terminal or at http://localhost:3999 from **Settings ›
 
 [MIT](LICENSE) © 2026 Gabriel Fonseca Silva
 
-Os arquivos de exemplo `docs/exemplo-lhama.webp` e `docs/exemplo-lhama.mp4`, e a figurinha e o som do vídeo de demonstração no topo deste README, são um trecho de 4 s do curta [Caminandes: Llama Drama](https://studio.blender.org/projects/caminandes/) (Pablo Vazquez, Beorn Leonard e Francesco Siddi; música e som de Jan Morgenstern), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Eles continuam sob essa licença, não sob a MIT.
+Os arquivos de exemplo `docs/exemplo-lhama.webp` e `docs/exemplo-lhama.mp4`, e a figurinha e o som do vídeo de demonstração no topo deste README, são um trecho de 4 s do curta [Caminandes: Llama Drama](https://commons.wikimedia.org/wiki/File:Caminandes-_Llama_Drama_-_Short_Movie.ogv) (Pablo Vazquez, Beorn Leonard e Francesco Siddi; música e som de Jan Morgenstern), © Blender Foundation, sob [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Eles continuam sob essa licença, não sob a MIT.
 
 As letras do `!texto` (`src/letras.json`) vêm da fonte [Archivo](https://github.com/Omnibus-Type/Archivo), © The Archivo Project Authors, sob a [SIL Open Font License 1.1](src/letras-LICENCA.txt).
