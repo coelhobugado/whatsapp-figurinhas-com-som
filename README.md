@@ -431,7 +431,7 @@ Message
                 └─ 26 AudioMessage (Ogg/Opus + streamingSidecar)
 ```
 
-O campo 134 e o `StickerMessage.26` não existem no protobuf do [Baileys](https://github.com/WhiskeySockets/Baileys). O bot troca `proto.Message.encode` por uma versão que monta esses bytes só nas mensagens marcadas; todas as outras mensagens saem idênticas (há teste para isso). Detalhes em [`src/sound-sticker.ts`](src/sound-sticker.ts).
+O [Baileys](https://github.com/WhiskeySockets/Baileys) conhece esses campos (`audioStickerMessage` e `stickerMessage.audioMessage`) desde a versão 7.2.2. O bot monta a mensagem e calcula o `streamingSidecar`, que o Baileys não calcula; um teste confere que os bytes enviados não mudam. Detalhes em [`src/sound-sticker.ts`](src/sound-sticker.ts).
 
 ## Estrutura
 
@@ -511,7 +511,7 @@ Sim, o bot precisa estar rodando para responder. Se ficar fora do ar por pouco t
 | "Outra cópia do bot abriu esta mesma sessão" | Só pode haver um bot rodando por sessão. Feche o outro. |
 | "O celular desconectou o bot" | Apague a pasta `sessao/` e escaneie o QR de novo. |
 | "Atualização automática: há arquivos do bot modificados…" | Você mudou arquivos do projeto (instalação pelo git). Desfaça com `git checkout .` ou atualize à mão. |
-| "Não consegui instalar as dependências novas" | Confira a internet e rode `npm install` na pasta do bot. |
+| "Não consegui instalar as dependências novas" | O bot tenta 4 vezes e, se não der, fecha. Confira a internet e abra o bot de novo: ele instala o que faltou. |
 
 ## Avisos
 
@@ -546,7 +546,7 @@ npm install && cp .env.example .env && npm start
 
 Scan the QR code in the terminal or at http://localhost:3999 from **Settings › Linked devices** on the bot's phone. Optionally, set `LOCAL_INBOX=true` and `WEB_STUDIO=true` to open the link studio at http://localhost:3998/estudio on the same computer. Commands: `!som` (sticker with sound), `!fig` (regular sticker), `!ajuda` (help).
 
-**How the sound sticker is sent:** the WebP and an Ogg/Opus voice-note-style audio are uploaded separately. The audio gets a `streamingSidecar`, and the message is wrapped as `Message.134 (FutureProofMessage) › Message.26 (StickerMessage) › StickerMessage.26 (AudioMessage)`. These fields are not in Baileys' protobuf, so the bot patches `proto.Message.encode` only for marked messages. The format was reverse engineered and may break with WhatsApp updates; this project is not affiliated with WhatsApp or Meta. Use at your own risk.
+**How the sound sticker is sent:** the WebP and an Ogg/Opus voice-note-style audio are uploaded separately. The audio gets a `streamingSidecar`, and the message is wrapped as `Message.134 (FutureProofMessage) › Message.26 (StickerMessage) › StickerMessage.26 (AudioMessage)`. Baileys has supported these fields since 7.2.2; the bot builds the message itself so it can add the sidecar. The format was reverse engineered and may break with WhatsApp updates; this project is not affiliated with WhatsApp or Meta. Use at your own risk.
 
 ## Licença
 

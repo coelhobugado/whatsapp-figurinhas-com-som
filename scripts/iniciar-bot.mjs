@@ -45,8 +45,20 @@ function run(command, args, options = {}) {
   });
 }
 
-function installDependencies() {
+/** Instala as dependências, tentando de novo se falhar (internet instável): sem elas o bot não abre. */
+async function installDependencies() {
   say('versao', 'Instalando as dependências da versão nova...');
+  for (const seconds of [5, 30, 120]) {
+    if ((await npmCi()) === 0) return true;
+    if (stopping) return false;
+    say('erro', `Não consegui instalar as dependências novas. Tentando de novo em ${seconds} s...`, process.stderr);
+    await pause(seconds * 1000);
+    if (stopping) return false;
+  }
+  return (await npmCi()) === 0;
+}
+
+function npmCi() {
   // No Termux (Android) os pacotes opcionais com código nativo (canvas, sharp) não compilam; o bot não precisa deles.
   const args = ['ci', '--no-audit', '--no-fund', ...(TERMUX ? ['--omit=peer', '--ignore-scripts'] : [])];
   // Rodado pelo "npm start": usa o mesmo npm, sem depender do PATH nem do shell.
@@ -73,8 +85,10 @@ let install = process.argv.includes('--instalar');
 /** Por que o bot está sendo reaberto (o bot mostra um aviso no topo da tela): '' | 'atualizacao' | 'queda'. */
 let reopened = install ? 'atualizacao' : '';
 for (;;) {
-  if (install && (await installDependencies()) !== 0)
-    say('erro', 'Não consegui instalar as dependências novas. Se o bot não abrir, confira a internet e rode "npm install".', process.stderr);
+  if (install && !(await installDependencies())) {
+    if (!stopping) say('erro', 'Não consegui instalar as dependências novas, e sem elas o bot não abre.\nConfira a internet e abra o bot de novo: ele tenta instalar outra vez.', process.stderr);
+    process.exit(FATAL);
+  }
   install = false;
   // No Termux, o Node pode informar linker64 como execPath; flags como --import/--env-file falham nele.
   // O arquivo auxiliar registra o tsx e carrega o .env em cada abertura do bot, sem flags.

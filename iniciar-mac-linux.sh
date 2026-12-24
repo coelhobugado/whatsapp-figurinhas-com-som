@@ -67,11 +67,13 @@ fi
 if tem yt-dlp; then ok 'yt-dlp disponível'; else echo '   Sem o yt-dlp (opcional): links do Instagram e alguns do YouTube podem falhar. Para instalar: pip install -U yt-dlp'; fi
 
 passo 'Instalando as dependências do bot'
-if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
+# O npm só grava este arquivo quando termina: se uma instalação parou no meio, ele falta e instalamos de novo.
+instalado=node_modules/.package-lock.json
+if [ ! -f "$instalado" ] || [ package-lock.json -nt "$instalado" ]; then
   # No Termux os pacotes opcionais com código nativo (canvas, sharp) não compilam; o bot não precisa deles.
   if termux; then npm ci --no-audit --no-fund --omit=peer --ignore-scripts
   else npm ci --no-audit --no-fund; fi
-  touch node_modules
+  touch "$instalado"
 fi
 ok 'dependências prontas'
 

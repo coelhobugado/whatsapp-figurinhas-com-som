@@ -4,8 +4,7 @@ import { availableParallelism, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
 import makeWASocket, {
-  DisconnectReason, downloadMediaMessage, jidDecode, jidNormalizedUser, makeCacheableSignalKeyStore, normalizeMessageContent,
-  useMultiFileAuthState,
+  DisconnectReason, downloadMediaMessage, jidDecode, jidNormalizedUser, normalizeMessageContent,
   type GroupMetadata, type WAMessage, type WASocket,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
@@ -37,7 +36,8 @@ import { InboxError, inLan, isWebp, loadOrCreateToken, startLocalInbox, validLan
 import { forgetWhatsAppVersion, whatsAppVersion } from './wa-version.js';
 import { newPollSecret, PollMenus, pollValues, type PollMenu, type PollOption } from './poll-menu.js';
 import { commandScope, GroupSettings, isGroupJid, parseGroupState, parseInviteCode, parseOwnerInSilenced, parseTarget, type GroupConfig } from './group-settings.js';
-import { installSoundStickerDecoder, sendSoundSticker, SoundMemory, stickerAudio, uploadStickerAudio } from './sound-sticker.js';
+import { openSession } from './session.js';
+import { sendSoundSticker, SoundMemory, stickerAudio, uploadStickerAudio } from './sound-sticker.js';
 import { parseBackground, stickerToImage, stickerToVideo } from './sticker-export.js';
 import { addStickerMetadata, inspectWebp, readStickerMetadata } from './webp.js';
 import { attachPrompt, detachPrompt, header, lines, log, paint, quietSignalLogs, status } from './terminal.js';
@@ -97,6 +97,7 @@ const PER_PERSON_PENDING = 2;       // pedidos de uma pessoa na fila ao mesmo te
 const PER_CHAT_PENDING = 6;         // pedidos de uma conversa (grupo) na fila ao mesmo tempo
 const PERSON_PER_MINUTE = 6;        // comandos por pessoa por minuto
 const GROUP_PER_MINUTE = 20;        // comandos por grupo por minuto
+const REUPLOAD_TIMEOUT_MS = 15_000; // quanto esperar por uma mídia antiga pedida de novo
 const JOB_TIMEOUT_MS = 3 * 60_000;  // tempo máximo de um pedido
 /** Respondido com mais atraso que isso (o bot estava fora do ar) ganha um "desculpe a demora". */
 const LATE_MS = 2 * 60_000;
@@ -287,17 +288,21 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 async function retryOnce<T>(work: () => Promise<T>, label: string): Promise<T> {
   try { return await work(); }
   catch (error) {
-    if (error instanceof ConversionError || error instanceof LinkError) throw error;
+    if (error instanceof ConversionError || error instanceof LinkError || error instanceof TimeoutError) throw error;
     if (DEBUG) log.debug(`${label} falhou, tentando de novo: ${technicalText(error)}`);
     await wait(1500);
     return work();
   }
 }
 
+/** Mídia antiga que o WhatsApp já apagou: pede de novo a quem mandou. Sem limite, esperaria para sempre um celular desligado. */
+const reuploadRequest = (message: WAMessage) => withTimeout(() => socket.updateMediaMessage(message), REUPLOAD_TIMEOUT_MS,
+  'O arquivo não está mais no WhatsApp e quem mandou não respondeu a tempo.');
+
 async function download(source: WAMessage): Promise<Buffer> {
   try {
     const buffer = await retryOnce(() => downloadMediaMessage(source, 'buffer',
-      { options: { signal: AbortSignal.timeout(60_000) } }, { logger, reuploadRequest: socket.updateMediaMessage }), 'Download');
+      { options: { signal: AbortSignal.timeout(60_000) } }, { logger, reuploadRequest }), 'Download');
     if (buffer.length > MAX_INPUT_BYTES) throw new ConversionError('O arquivo passa de 16 MB.', 'TAMANHO');
     return buffer;
   } catch (error) {
@@ -405,7 +410,7 @@ async function stickerSound(source: StickerSource, name: string, context: ErrorC
   const audioMessage = source.audio ?? soundMemory.get(source.message.key.id);
   if (!audioMessage) return undefined;
   return downloadMediaMessage({ key: source.message.key, message: { audioMessage } }, 'buffer',
-    { options: { signal: AbortSignal.timeout(60_000) } }, { logger, reuploadRequest: socket.updateMediaMessage })
+    { options: { signal: AbortSignal.timeout(60_000) } }, { logger, reuploadRequest })
     .catch((error: unknown) => {
       const { footer } = reportError(new DownloadError(technicalText(error), { cause: error }), `${name} (som)`,
         { context, code: 'WA-DOWNLOAD', silent: true });
@@ -1821,11 +1826,16 @@ async function terminalGroupCommand(name: 'grupos' | 'privado', arg: string | un
 
 // ---------------------------------------------------------------- conexão
 
-const pairingAsked = new WeakSet<WASocket>();
-/** Pede ao WhatsApp o código de 8 caracteres para conectar pelo número (uma vez por conexão) e mostra na janela. */
-async function showPairingCode(current: WASocket): Promise<boolean> {
-  if (pairingAsked.has(current)) return true;
-  pairingAsked.add(current);
+const pairingAsked = new WeakMap<WASocket, Promise<boolean>>();
+/** O código para conectar pelo número, pedido uma vez por conexão. Se foi recusado, devolve false a cada QR novo, para ele aparecer. */
+function showPairingCode(current: WASocket): Promise<boolean> {
+  let shown = pairingAsked.get(current);
+  if (!shown) pairingAsked.set(current, shown = askPairingCode(current));
+  return shown;
+}
+
+/** Pede ao WhatsApp o código de 8 caracteres e mostra na janela. */
+async function askPairingCode(current: WASocket): Promise<boolean> {
   try {
     const code = await current.requestPairingCode(PAIRING_NUMBER);
     qrShown = true;
@@ -2102,12 +2112,12 @@ function reconnectLater(delay: number): void {
 
 async function connect(): Promise<void> {
   await mkdir(AUTH_DIR, { recursive: true });
-  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  const { auth, saveCreds } = await openSession(AUTH_DIR, logger, file => {
+    if (file.startsWith('creds.json')) log.warn('o login salvo estava danificado', 'vai aparecer um QR novo para conectar o bot de novo');
+    else if (DEBUG) log.debug('um arquivo da sessão estava cortado e será refeito');
+  });
   const { version, fromWhatsApp } = await whatsAppVersion();
   if (DEBUG) log.debug(`versão do WhatsApp Web ${version.join('.')} (${fromWhatsApp ? 'perguntada ao WhatsApp' : 'reserva: não deu para perguntar'})`);
-  // Chaves de criptografia também na memória: sem isso, cada mensagem lê e grava vários arquivos em sessao/, o que
-  // deixa lento pôr em dia o que chegou com o bot desligado (sobretudo no celular). Gravar continua indo para o disco.
-  const auth = { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) };
   const current = makeWASocket({ version, auth, logger, markOnlineOnConnect: false, syncFullHistory: false });
   socket = current;
   const catchUp = new CatchUp({
@@ -2266,8 +2276,6 @@ if (problems.length) {
 status(false, 'conectando...');
 if (WEB_STUDIO && !LOCAL_INBOX) log.warn('estúdio web', 'Ligue LOCAL_INBOX=true junto com WEB_STUDIO=true no .env.');
 startInbox();
-// Figurinha com som recebida: lê o áudio antes que o Baileys o descarte (necessário para o !video).
-installSoundStickerDecoder();
 savedJobs = pending.load();
 for (const job of savedJobs) handled.add(job.id); // se o WhatsApp entregar a mesma mensagem de novo, não faz duas vezes
 await updateAtStartup();

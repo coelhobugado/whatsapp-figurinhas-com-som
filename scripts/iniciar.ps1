@@ -200,12 +200,14 @@ if (Tem-Comando 'yt-dlp') { Escrever-Ok 'yt-dlp disponível' } else { Escrever-A
 
 # 3. Dependências do projeto
 Escrever-Passo 'Instalando as dependências do bot'
-$precisaInstalar = -not (Test-Path 'node_modules') -or
-  ((Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item 'node_modules').LastWriteTime)
+# O npm só grava este arquivo quando termina: se uma instalação parou no meio, ele falta e instalamos de novo.
+$instalado = 'node_modules/.package-lock.json'
+$precisaInstalar = -not (Test-Path $instalado) -or
+  ((Get-Item 'package-lock.json').LastWriteTime -gt (Get-Item $instalado -Force).LastWriteTime)
 if ($precisaInstalar) {
   npm ci --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) { Parar-Com-Erro 'A instalação das dependências falhou. Confira sua internet e rode de novo.' }
-  (Get-Item 'node_modules').LastWriteTime = Get-Date
+  (Get-Item $instalado -Force).LastWriteTime = Get-Date
 }
 Escrever-Ok 'dependências prontas'
 

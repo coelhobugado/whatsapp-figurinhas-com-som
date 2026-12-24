@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { proto, type WAMessage } from '@whiskeysockets/baileys';
+import { BufferJSON, normalizeMessageContent, proto, type WAMessage } from '@whiskeysockets/baileys';
 import { findSticker, MAX_STICKER_NAME, parseCommand, parseStealArgs } from '../src/commands.js';
 import { addStickerMetadata, inspectWebp, readStickerMetadata } from '../src/webp.js';
 import { createAnimatedSticker, createStaticSticker } from '../src/convert.js';
 import { animatedWebpSupported, ConversionError, probe, withTempDir } from '../src/ffmpeg.js';
-import {
-  buildSoundStickerWrapper, installSoundStickerDecoder, installSoundStickerEncoder, readSoundSticker, SOUND_STICKER_BYTES,
-  SoundMemory, stickerAudio,
-} from '../src/sound-sticker.js';
+import { SoundMemory, stickerAudio, wrapSoundSticker } from '../src/sound-sticker.js';
 import { parseBackground, stickerToImage, stickerToVideo } from '../src/sticker-export.js';
 import { syntheticImage, syntheticVideo } from './helpers.js';
 import { tmpdir } from 'node:os';
@@ -17,36 +14,24 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 
 const sticker = { mimetype: 'image/webp', isAnimated: true, width: 512, height: 512, mediaKey: Buffer.alloc(32, 1), directPath: '/v/figurinha' };
 const audio = { mimetype: 'audio/ogg; codecs=opus', seconds: 3, mediaKey: Buffer.alloc(32, 2), directPath: '/v/audio' };
-const soundSticker = () => ({ stickerMessage: sticker, [SOUND_STICKER_BYTES]: buildSoundStickerWrapper(sticker, audio) });
+const soundSticker = () => wrapSoundSticker({ stickerMessage: sticker }, audio);
 
-test('decoder: mensagens comuns saem exatamente como antes', () => {
-  const samples: proto.IMessage[] = [
-    { conversation: 'oi' },
-    { stickerMessage: { mimetype: 'image/webp', isAnimated: false } },
-    { imageMessage: { caption: '!fig', mimetype: 'image/jpeg' } },
-    { extendedTextMessage: { text: '!video', contextInfo: { stanzaId: 'ABC', quotedMessage: { stickerMessage: { mimetype: 'image/webp' } } } } },
-  ];
-  const bytes = samples.map(sample => proto.Message.encode(sample).finish());
-  const before = bytes.map(b => JSON.stringify(proto.Message.decode(b).toJSON()));
-  installSoundStickerDecoder();
-  assert.deepEqual(bytes.map(b => JSON.stringify(proto.Message.decode(b).toJSON())), before);
-});
-
-test('decoder: figurinha com som recebida vira stickerMessage com o áudio guardado', () => {
-  installSoundStickerEncoder();
-  installSoundStickerDecoder();
-  const decoded = proto.Message.decode(proto.Message.encode(soundSticker()).finish());
-  assert.equal(decoded.stickerMessage?.mimetype, 'image/webp');
-  assert.equal(decoded.stickerMessage?.isAnimated, true);
-  const sound = stickerAudio(decoded.stickerMessage);
+test('figurinha com som recebida: a figurinha e o áudio são achados', () => {
+  const decoded = normalizeMessageContent(proto.Message.decode(proto.Message.encode(soundSticker()).finish()));
+  assert.equal(decoded?.stickerMessage?.mimetype, 'image/webp');
+  assert.equal(decoded?.stickerMessage?.isAnimated, true);
+  const sound = stickerAudio(decoded?.stickerMessage);
   assert.equal(sound?.mimetype, 'audio/ogg; codecs=opus');
   assert.deepEqual(Buffer.from(sound!.mediaKey!), Buffer.alloc(32, 2));
-  assert.equal(readSoundSticker(proto.Message.encode({ conversation: 'oi' }).finish()), undefined);
+  assert.equal(stickerAudio(sticker), undefined, 'figurinha comum não tem som');
 });
 
-test('decoder: figurinha com som CITADA numa resposta também traz o áudio, e findSticker acha', () => {
-  installSoundStickerEncoder();
-  installSoundStickerDecoder();
+test('pedido salvo por uma versão antiga do bot ainda traz o som da figurinha', () => {
+  const old = JSON.parse(JSON.stringify({ ...sticker, soundStickerAudio: audio }, BufferJSON.replacer), BufferJSON.reviver);
+  assert.equal(stickerAudio(old)?.directPath, '/v/audio');
+});
+
+test('figurinha com som CITADA numa resposta também traz o áudio, e findSticker acha', () => {
   const reply = { extendedTextMessage: { text: '!video', contextInfo: { stanzaId: 'FIG1', participant: '9@lid', quotedMessage: soundSticker() } } };
   const decoded = proto.Message.decode(proto.Message.encode(reply as proto.IMessage).finish());
   const message: WAMessage = { key: { remoteJid: '123@g.us', id: 'PEDIDO' }, message: decoded };

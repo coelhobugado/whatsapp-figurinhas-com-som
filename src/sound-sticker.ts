@@ -1,177 +1,41 @@
 /**
- * Envio de figurinha com som.
+ * Envio e leitura de figurinha com som.
  *
- * O WhatsApp representa a figurinha sonora como uma StickerMessage que carrega uma
- * AudioMessage no campo 26, embrulhada em um FutureProofMessage no campo 134 de Message:
+ * O WhatsApp representa a figurinha sonora como uma StickerMessage que carrega uma AudioMessage,
+ * embrulhada em `audioStickerMessage` (um FutureProofMessage, que versões antigas do WhatsApp ignoram):
  *
  *   Message
- *    └─ 134 FutureProofMessage
+ *    └─ 134 audioStickerMessage (FutureProofMessage)
  *         └─ 1 Message
- *              └─ 26 StickerMessage (WebP animado)
- *                   └─ 26 AudioMessage (Ogg/Opus + streamingSidecar)
+ *              └─ 26 stickerMessage (WebP animado)
+ *                   └─ 26 audioMessage (Ogg/Opus + streamingSidecar)
  *
- * Esses dois campos não existem no protobuf do Baileys 7.0.0-rc14, então os bytes são
- * montados aqui e anexados por um encoder adaptado. O formato vem de engenharia
- * reversa do aplicativo e pode mudar em versões futuras do WhatsApp.
+ * O Baileys conhece esses campos desde a 7.2.2. Antes disso o bot montava os bytes por conta própria; um teste
+ * confere que o formato enviado continua o mesmo. O bot não usa o `sound` do sendMessage porque ele não calcula
+ * o streamingSidecar e não deixa subir o áudio enquanto a imagem ainda está sendo convertida.
  */
 import { createCipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  BufferJSON, generateWAMessageFromContent, getMediaKeys, prepareWAMessageMedia, proto,
+  BufferJSON, generateWAMessageFromContent, getMediaKeys, prepareWAMessageMedia, type proto,
   type WAMessage, type WASocket,
 } from '@whiskeysockets/baileys';
 
-const FIELD_STICKER = 26;          // Message.stickerMessage
-const FIELD_STICKER_AUDIO = 26;    // StickerMessage.<áudio>, ausente no proto do Baileys
-const FIELD_SOUND_WRAPPER = 134;   // Message.<FutureProofMessage da figurinha sonora>, ausente no proto do Baileys
-const FIELD_FUTURE_PROOF_MESSAGE = 1;
 const SIDECAR_CHUNK = 64 * 1024;
 
-/**
- * Marca o objeto Message que deve sair no formato sonoro. É um Symbol enumerável para
- * sobreviver aos `{ ...message }` que o Baileys faz em alguns caminhos (grupos, reenvio).
- * O protobufjs ignora chaves Symbol, então a marca não vaza para outras mensagens.
- */
-export const SOUND_STICKER_BYTES = Symbol.for('bot-figurinha-som.wrapper');
-type MarkedMessage = proto.IMessage & { [SOUND_STICKER_BYTES]?: Uint8Array };
-
-function varint(value: number): Buffer {
-  const bytes: number[] = [];
-  do {
-    let byte = value % 128;
-    value = Math.floor(value / 128);
-    if (value) byte |= 0x80;
-    bytes.push(byte);
-  } while (value);
-  return Buffer.from(bytes);
+/** Põe o áudio na figurinha e embrulha como o WhatsApp espera. */
+export function wrapSoundSticker(content: proto.IMessage, audio: proto.Message.IAudioMessage): proto.IMessage {
+  const { stickerMessage, ...rest } = content;
+  return { ...rest, audioStickerMessage: { message: { stickerMessage: { ...stickerMessage, audioMessage: audio } } } };
 }
 
-/** Campo protobuf do tipo "length-delimited" (wire type 2). */
-function lengthField(field: number, payload: Uint8Array): Buffer {
-  return Buffer.concat([varint(field * 8 + 2), varint(payload.length), payload]);
-}
-
-/** Bytes do FutureProofMessage que vai no campo 134. */
-export function buildSoundStickerWrapper(sticker: proto.Message.IStickerMessage, audio: proto.Message.IAudioMessage): Buffer {
-  const stickerBytes = Buffer.concat([
-    proto.Message.StickerMessage.encode(sticker).finish(),
-    lengthField(FIELD_STICKER_AUDIO, proto.Message.AudioMessage.encode(audio).finish()),
-  ]);
-  const innerMessage = lengthField(FIELD_STICKER, stickerBytes);
-  return lengthField(FIELD_FUTURE_PROOF_MESSAGE, innerMessage);
-}
-
-let encoderInstalled = false;
-/**
- * Troca `proto.Message.encode` por uma versão que, para mensagens marcadas, envia o
- * envelope 134 no lugar do campo 26. As demais mensagens passam direto pelo original.
- * O Baileys chama essa função também ao copiar a mensagem para os seus outros aparelhos
- * (deviceSentMessage), então a cópia sai no mesmo formato.
- */
-export function installSoundStickerEncoder(): void {
-  if (encoderInstalled) return;
-  const original = proto.Message.encode;
-  const patched = function encode(message: MarkedMessage, writer?: Parameters<typeof original>[1]) {
-    const wrapper = message?.[SOUND_STICKER_BYTES];
-    if (!wrapper) return original.call(proto.Message, message, writer);
-    // `stickerMessage` fica no objeto só para o Baileys marcar mediatype="sticker" na stanza.
-    const { stickerMessage: _visibleOnlyToBaileys, ...rest } = message;
-    const out = original.call(proto.Message, rest, writer);
-    out.uint32(FIELD_SOUND_WRAPPER * 8 + 2).bytes(wrapper);
-    return out;
-  };
-  proto.Message.encode = patched as typeof original;
-  encoderInstalled = true;
-}
-
-// ---------------------------------------------------------------- figurinha com som RECEBIDA
-
-/**
- * Nome da propriedade onde fica o áudio de uma figurinha com som recebida (dentro do stickerMessage).
- * É texto comum (e não Symbol) para sobreviver ao arquivo de pedidos pendentes; o protobuf ignora campos
- * que não conhece, então ela nunca é enviada adiante.
- */
-export const STICKER_AUDIO = 'soundStickerAudio';
-type StickerWithAudio = proto.Message.IStickerMessage & { [STICKER_AUDIO]?: proto.Message.IAudioMessage };
+/** Onde versões do bot até a 0.7.1 guardavam o áudio; ainda pode aparecer num pedido salvo em `dados/pedidos.json`. */
+type OldSticker = proto.Message.IStickerMessage & { soundStickerAudio?: proto.Message.IAudioMessage };
 
 /** O áudio de uma figurinha com som recebida (ou undefined, se for figurinha comum). */
 export function stickerAudio(sticker: proto.Message.IStickerMessage | null | undefined): proto.Message.IAudioMessage | undefined {
-  return (sticker as StickerWithAudio | null | undefined)?.[STICKER_AUDIO];
-}
-
-/** Campos "length-delimited" de primeiro nível de um protobuf: [número do campo, bytes]. */
-function lengthFields(data: Uint8Array): [number, Uint8Array][] {
-  const fields: [number, Uint8Array][] = [];
-  let pos = 0;
-  const varintAt = () => {
-    let result = 0, shift = 0, byte: number;
-    do {
-      if (pos >= data.length) throw new Error('protobuf truncado');
-      byte = data[pos++]!;
-      result += (byte & 0x7f) * 2 ** shift;
-      shift += 7;
-    } while (byte & 0x80);
-    return result;
-  };
-  while (pos < data.length) {
-    const tag = varintAt(), field = Math.floor(tag / 8), wire = tag % 8;
-    if (wire === 0) varintAt();
-    else if (wire === 1) pos += 8;
-    else if (wire === 5) pos += 4;
-    else if (wire === 2) { const size = varintAt(); fields.push([field, data.subarray(pos, pos + size)]); pos += size; }
-    else throw new Error(`tipo de campo ${wire} não suportado`);
-    if (pos > data.length) throw new Error('protobuf truncado');
-  }
-  return fields;
-}
-const fieldBytes = (data: Uint8Array, field: number) => lengthFields(data).find(([number]) => number === field)?.[1];
-
-/** Lê o envelope 134 → 1 → 26 (figurinha) → 26 (áudio) de uma Message. Undefined se não for figurinha com som. */
-export function readSoundSticker(message: Uint8Array): { sticker: proto.Message.IStickerMessage; audio?: proto.Message.IAudioMessage } | undefined {
-  try {
-    const wrapper = fieldBytes(message, FIELD_SOUND_WRAPPER);
-    const inner = wrapper && fieldBytes(wrapper, FIELD_FUTURE_PROOF_MESSAGE);
-    const stickerBytes = inner && fieldBytes(inner, FIELD_STICKER);
-    if (!stickerBytes) return undefined;
-    const audioBytes = fieldBytes(stickerBytes, FIELD_STICKER_AUDIO);
-    return {
-      sticker: proto.Message.StickerMessage.decode(stickerBytes),
-      audio: audioBytes ? proto.Message.AudioMessage.decode(audioBytes) : undefined,
-    };
-  } catch { return undefined; }
-}
-
-/** Bytes da tag do campo 134 tipo 2 (varint de 134 × 8 + 2): procura rápida antes de ler os campos. */
-const SOUND_TAG = Buffer.from([0xb2, 0x08]);
-let decoderInstalled = false;
-
-/**
- * O Baileys joga fora os campos que não conhece, então uma figurinha com som RECEBIDA chegaria vazia.
- * Este decoder adaptado lê o envelope 134 antes que ele se perca e devolve a mensagem como uma figurinha
- * comum (`stickerMessage`), com o áudio guardado nela (veja `stickerAudio`). Vale também para mensagens
- * citadas, que passam pelo mesmo decoder. As demais mensagens saem exatamente como antes (há teste).
- */
-export function installSoundStickerDecoder(): void {
-  if (decoderInstalled) return;
-  const original = proto.Message.decode as (...args: unknown[]) => proto.Message;
-  const patched = function decode(...args: unknown[]): proto.Message {
-    const [source, length] = args as [Uint8Array | { buf: Uint8Array; pos: number } | undefined, number | undefined];
-    let bytes: Uint8Array | undefined;
-    if (source instanceof Uint8Array) bytes = source;
-    else if (source && typeof length === 'number') bytes = source.buf.subarray(source.pos, source.pos + length);
-    const message = original.apply(proto.Message, args);
-    if (bytes && !message.stickerMessage && Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).indexOf(SOUND_TAG) >= 0) {
-      const sound = readSoundSticker(bytes);
-      if (sound) {
-        if (sound.audio) (sound.sticker as StickerWithAudio)[STICKER_AUDIO] = sound.audio;
-        message.stickerMessage = sound.sticker as proto.Message.StickerMessage;
-      }
-    }
-    return message;
-  };
-  proto.Message.decode = patched as unknown as typeof proto.Message.decode;
-  decoderInstalled = true;
+  return sticker?.audioMessage ?? (sticker as OldSticker | null | undefined)?.soundStickerAudio;
 }
 
 /**
@@ -234,13 +98,10 @@ export async function sendSoundSticker(socket: WASocket, jid: string, input: Sou
   audioMessage.seconds = Math.max(1, Math.ceil(input.durationMs / 1000));
 
   const message = generateWAMessageFromContent(jid, visual, { userJid: socket.user.id, quoted: input.quoted });
-  const content = message.message as MarkedMessage | null | undefined;
-  if (!content?.stickerMessage || !message.key.id) throw new Error('Falha ao montar a mensagem.');
-  content.stickerMessage.isAnimated = true;
-  content[SOUND_STICKER_BYTES] = buildSoundStickerWrapper(content.stickerMessage, audioMessage);
+  if (!message.message?.stickerMessage || !message.key.id) throw new Error('Falha ao montar a mensagem.');
+  message.message.stickerMessage.isAnimated = true;
 
-  installSoundStickerEncoder();
-  await socket.relayMessage(jid, content, { messageId: message.key.id });
+  await socket.relayMessage(jid, wrapSoundSticker(message.message, audioMessage), { messageId: message.key.id });
   return { id: message.key.id, audio: audioMessage };
 }
 

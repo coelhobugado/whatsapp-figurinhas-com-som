@@ -132,7 +132,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/commands.ts` | Lista de comandos/apelidos (`ALIASES`), texto do `!ajuda` (`HELP_TEXT`), achar mídia/link na mensagem ou na citada |
 | `src/convert.ts` | Vídeo → WebP animado 512×512 (≤ 500 KB sem som; ≤ 1 MB e até 30 s com som) + áudio Ogg/Opus. Escada de qualidade `LADDER` e estimativa por amostras |
 | `src/ffmpeg.ts` | Roda FFmpeg/ffprobe sem shell, `checkTools()`, `ConversionError` (mensagem para usuário) vs `ToolError` (só log) |
-| `src/sound-sticker.ts` | Monta e envia a figurinha com som (campos de protobuf não oficiais, patch em `proto.Message.encode`) |
+| `src/sound-sticker.ts` | Monta e envia a figurinha com som (`wrapSoundSticker`, com os campos do Baileys 7.2.2+), calcula o `streamingSidecar` |
 | `src/webp.ts` | Lê WebP e grava o nome do pacote (EXIF) |
 | `src/link-download.ts` | Pega o vídeo de links do TikTok/Instagram/YouTube/X para `!som`/`!fig`, com fontes de reserva (+ `yt-dlp` opcional). No X, a 1ª fonte é o endereço público de incorporar posts (`cdn.syndication.twimg.com`, sem biblioteca); post privado ou sensível só pelo `yt-dlp`, e com login nem ele. Bibliotecas que falam com a plataforma (exceção: a fonte de reserva `tiktok-api-dl v2` usa o site SSSTik) e FFmpeg limitado a HTTPS. Busca só o trecho pedido (`fetchClip`) quando o vídeo é grande |
 | `src/queue.ts` | `FairQueue`: vários pedidos em paralelo, vez da conversa menos atendida, nunca dois da mesma pessoa juntos, limites por pessoa/conversa/total, tempo máximo |
@@ -140,8 +140,9 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `src/errors.ts` | `classifyError` (erro → código curto + mensagem), `ErrorLog` (`dados/erros.jsonl`, `!erros`). Erros de usuário: `ConversionError`/`LinkError` com `code` |
 | `src/terminal.ts` | Janela do bot, minimalista: `header` (limpa a tela), `log.online/ok/fail/warn/info/update/debug` (uma linha "HH:MM símbolo texto  detalhe"), `log.block` (status, erros), prompt `›` (`attachPrompt`). Cores só em terminal de verdade e sem `NO_COLOR`; sem emoji (o cmd antigo não mostra). Use `log.*` em vez de `console.log`. Cada uso aparece como "+55 ... (Nome) usou !som" (em grupo, com o nome do grupo) — números só na janela, nunca em `dados/` |
 | `src/sticker-export.ts` | `!video`/`!foto`: figurinha → MP4/JPEG com fundo branco ou preto. Animada precisa do leitor `webp_anim` do FFmpeg (`animatedWebpSupported`); sem ele, erro `FFMPEG-ANTIGO`. Animação em loop até o fim do áudio via vídeo intermediário (o WebP animado não aceita `-stream_loop`) |
-| `src/sound-sticker.ts` (receber) | `installSoundStickerDecoder`: lê o envelope 134 de figurinha com som RECEBIDA (o Baileys descartaria) e devolve como `stickerMessage` com o áudio em `soundStickerAudio` (`stickerAudio()`). Não pode mudar a decodificação das outras mensagens (há teste). Na RESPOSTA, o WhatsApp cita só a imagem: o som vem de `SoundMemory` (`dados/figurinhas-com-som.json`, pelo id da figurinha; guarda só chaves de download, as 1000 mais recentes) |
+| `src/sound-sticker.ts` (receber) | `stickerAudio()`: o áudio de uma figurinha com som recebida (`stickerMessage.audioMessage`, depois de `normalizeMessageContent`; também lê o campo antigo `soundStickerAudio` de pedidos salvos até a 0.7.1). Na RESPOSTA, o WhatsApp cita só a imagem: o som vem de `SoundMemory` (`dados/figurinhas-com-som.json`, pelo id da figurinha; guarda só chaves de download, as 1000 mais recentes) |
 | `src/catch-up.ts` | `CatchUp`: acompanha as mensagens que chegam (`append`) ao conectar depois de um tempo desligado, para a janela avisar "pondo em dia..." quando demora e "em dia" quando termina. Só mostra; não muda o que o bot responde |
+| `src/session.ts` | `openSession`: a sessão do WhatsApp em `sessao/`, com as chaves também na memória. Não grava em disco o segredo de cada mensagem (o Baileys 7.2 criaria um arquivo por mensagem, para sempre) e põe de lado, como `.corrompido`, arquivo cortado por queda de energia |
 | `src/pending.ts` | Pedidos salvos em `dados/pedidos.json` para retomar depois de queda/atualização (abandona após 2 quedas: `TRAVOU`) |
 | `scripts/ligar-com-windows.ps1` + `LIGAR-COM-O-WINDOWS.bat` | Atalho na pasta Inicializar do Windows (alterna ligado/desligado) |
 | `src/qr-page.ts` | Página do QR, local por padrão; com `LOCAL_INBOX_LAN_CIDR`, acessível só na faixa Wi-Fi configurada durante a vinculação e com senha nos outros aparelhos |
@@ -179,7 +180,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | `"ffmpeg" não foi encontrado` | Não instalado ou fora do PATH | Instalar; no Windows fechar e reabrir o terminal; ou usar `FFMPEG_PATH` no `.env` |
 | `node` não reconhecido / erro de versão | Node ausente ou < 22.12 | Instalar Node LTS em nodejs.org |
 | QR não aparece | Terminal não desenha | Abrir http://localhost:3999 |
-| Logo depois de ficar horas desligado, o bot não responde por uns minutos ("pondo em dia as mensagens...") | O WhatsApp entrega o que chegou com ele desligado e o Baileys decifra uma por vez, antes das novas (fila `messageMutex`) | Esperar o "em dia com as mensagens"; os pedidos feitos nesse tempo são respondidos depois. No código: `CatchUp` em `src/catch-up.ts`; as chaves ficam em memória com `makeCacheableSignalKeyStore` para isso andar mais rápido |
+| Logo depois de ficar horas desligado, o bot não responde por uns minutos ("pondo em dia as mensagens...") | O WhatsApp entrega o que chegou com ele desligado e o Baileys decifra uma por vez, antes das novas (fila `messageMutex`) | Esperar o "em dia com as mensagens"; os pedidos feitos nesse tempo são respondidos depois. No código: `CatchUp` em `src/catch-up.ts`; as chaves ficam em memória (`src/session.ts`) para isso andar mais rápido |
 | Bot não responde | Número não liberado, ou mensagem antiga (> 3 h, `MAX_MESSAGE_AGE_MINUTES`) | Conferir `ALLOWED_NUMBERS`; rodar com `DEBUG=true` |
 | `Outra cópia do bot abriu esta mesma sessão` | Dois bots abertos | Fechar o outro terminal |
 | `O celular desconectou o bot` | Sessão removida no celular | Apagar a pasta `sessao/` e escanear de novo |
@@ -189,7 +190,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 | Figurinha chegou sem som | Vídeo sem áudio, áudio mudo, ou WhatsApp recusou o formato | O bot já explica o motivo na conversa; é comportamento esperado |
 | `!som <link>` / `!fig <link>` falha | Sites mudam e quebram os baixadores. No Instagram a `instagram-url-direct` leva 401 e só o `yt-dlp` em dia baixa | Tentar de novo; instalar ou atualizar o `yt-dlp` (`yt-dlp -U` ou `pip install -U yt-dlp`; os instaladores atualizam a cada abertura; `YTDLP_PATH`); atualizar dependências |
 | `Atualização automática: há arquivos do bot modificados…` | Instalação pelo git com arquivos mudados | `git checkout .` para descartar, ou desligar a atualização e atualizar à mão |
-| `Não consegui instalar as dependências novas` | `npm ci` falhou depois de atualizar | Conferir internet e rodar `npm install` na pasta |
+| `Não consegui instalar as dependências novas` | `npm ci` falhou 4 vezes depois de atualizar | Conferir a internet e abrir o bot pelo inicializador, que instala de novo (ou `npm install` na pasta) |
 | Usuário recebeu `erro XYZ · ref abc123` | Qualquer falha num pedido | `!erros abc123` mostra o detalhe técnico; tabela de códigos no README |
 | `O bot caiu 5 vezes em 10 minutos` | Erro que se repete ao abrir | Ler o erro na tela e em `dados/erros.jsonl`; corrigir e abrir de novo |
 
@@ -201,7 +202,7 @@ Vazio em `ALLOWED_NUMBERS` = **qualquer pessoa** pode usar. O próprio número d
 - Pôr número de telefone ou conteúdo de mensagem no registro de erros (`ErrorContext`).
 - Mostrar ou publicar o `.env` real do usuário. Use o `.env.example` como referência.
 - Commitar `sessao/`, `.env`, `saida/`, `dados/` (já estão no `.gitignore` — mantenha assim).
-- Mexer no patch de `proto.Message.encode` em `src/sound-sticker.ts` sem rodar os testes: ele precisa deixar **todas as outras mensagens byte a byte iguais** (há teste para isso).
+- Mudar o formato da figurinha com som em `src/sound-sticker.ts` sem rodar os testes: os bytes enviados precisam continuar **iguais aos que já funcionaram em celulares de verdade** (há teste para isso). Se mudar de propósito, testar em Android e iPhone.
 - Remover o fallback "manda sem som e explica o motivo". O usuário final nunca deve ficar sem resposta.
 - Adicionar serviço externo de conversão: a conversão é local por princípio (privacidade).
 - Fazer o atualizador (`src/updater.ts`) tocar em `.env`, `sessao/`, `saida/` ou `node_modules/`, ou baixar de outro lugar que não o GitHub do projeto.
