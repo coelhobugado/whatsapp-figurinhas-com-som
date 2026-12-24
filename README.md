@@ -47,7 +47,7 @@ bot:   ⏳ … 🔊  [figurinha animada do trecho 0:42–0:52, com som]
 
 O bot roda no seu computador ou servidor, conectado a um número de WhatsApp como um "aparelho conectado". Qualquer pessoa (ou só quem você liberar) manda o vídeo ou o link para esse número e recebe a figurinha com áudio de volta, no privado ou em grupos.
 
-> **E o WhatsApp oficial?** Em novembro de 2026 o WhatsApp começou a liberar, aos poucos e para poucas pessoas, a criação de figurinhas com som a partir de um vídeo da galeria. O bot funciona para **todo mundo, já**, e faz o que o app não faz: figurinha direto de **link** (sem baixar o vídeo), escolha do **trecho exato** de vídeos longos e uso **em grupo**, sem ninguém sair da conversa.
+> **E o WhatsApp oficial?** O WhatsApp já anunciou a criação de figurinhas com som a partir de um vídeo da galeria, mas ela ainda pode não ter chegado a todas as contas. O bot não depende disso e faz o que o app não faz: figurinha direto de **link** (sem baixar o vídeo), escolha do **trecho exato** de vídeos longos e uso **em grupo**, sem ninguém sair da conversa.
 
 ## Recursos
 
