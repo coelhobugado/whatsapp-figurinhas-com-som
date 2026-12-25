@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { encryptedStream, proto, type WASocket } from '@whiskeysockets/baileys';
+import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { encryptedStream, getMediaKeys, proto, type WASocket } from '@whiskeysockets/baileys';
 import { createAnimatedSticker } from '../src/convert.js';
 import { createStreamingSidecar, sendSoundSticker, wrapSoundSticker } from '../src/sound-sticker.js';
 import { protoFields, syntheticVideo } from './helpers.js';
@@ -31,12 +31,33 @@ test('figurinha com som sai byte a byte igual ao formato que já funcionava (134
   assert.equal('audioMessage' in sticker, false, 'não muda a figurinha recebida');
 });
 
+test('sidecar: valores conferidos com a conta do WhatsApp Web (inclui o MAC do fim do arquivo)', async () => {
+  // Gerados pelo createStreamingSidecar do Baileys 7.3.0, que segue o WAWebCryptoCalculateStreamingSidecar.
+  // 65.519 bytes cabem num bloco só; com 65.520, o MAC passa do primeiro bloco e precisa de um segundo.
+  const expected: Record<number, string> = {
+    5000: '38a1ff85d606c7f64ed4',
+    65519: 'dceada771af1d9c9de76',
+    65520: '80148769789a706e62d3fa37ea832343cb419505',
+    70000: '309113c2551b03b0ace42d0c57231c88be4eef89',
+    200000: '309113c2551b03b0ace4d94a47585b3cc6bcdf353b0d6aa8fd48c2c0a5397f2a8ec9586c9c4e0870',
+  };
+  for (const [size, hex] of Object.entries(expected)) {
+    const audio = Buffer.alloc(Number(size), 7), mediaKey = Buffer.alloc(32, 1);
+    const { iv, cipherKey, macKey } = await getMediaKeys(mediaKey, 'audio');
+    const cipher = createCipheriv('aes-256-cbc', cipherKey!, iv!);
+    const encrypted = Buffer.concat([cipher.update(audio), cipher.final()]);
+    const mac = createHmac('sha256', macKey!).update(iv!).update(encrypted).digest().subarray(0, 10);
+    const hash = createHash('sha256').update(encrypted).update(mac).digest();
+    assert.equal((await createStreamingSidecar(audio, mediaKey, hash)).toString('hex'), hex, `${size} bytes`);
+  }
+});
+
 test('sidecar: 10 bytes por bloco de 64 KiB e recusa hash errado', async () => {
   for (const size of [5_000, 70_000]) {
     const audio = randomBytes(size);
     const { mediaKey, fileEncSha256 } = await encryptedStream(audio, 'audio');
     const sidecar = await createStreamingSidecar(audio, mediaKey, fileEncSha256);
-    assert.equal(sidecar.length, 10 * Math.ceil((size + 16 - (size % 16)) / 65_536));
+    assert.equal(sidecar.length, 10 * Math.ceil((size + 16 - (size % 16) + 10) / 65_536));
     await assert.rejects(createStreamingSidecar(audio, mediaKey, Buffer.alloc(32)));
   }
 });

@@ -39,8 +39,9 @@ export function stickerAudio(sticker: proto.Message.IStickerMessage | null | und
 }
 
 /**
- * streamingSidecar do áudio: um HMAC-SHA256 truncado em 10 bytes para cada bloco de 64 KiB
- * do arquivo cifrado, encadeado com os 16 bytes anteriores (o IV, no primeiro bloco).
+ * streamingSidecar do áudio, a mesma conta do WhatsApp Web (WAWebCryptoCalculateStreamingSidecar): sobre
+ * IV + arquivo cifrado + MAC (os 10 bytes do fim), um HMAC-SHA256 truncado em 10 bytes para cada bloco de
+ * 64 KiB mais os 16 bytes seguintes. Até a 0.9.0 o MAC ficava de fora e o último bloco saía errado.
  * Refaz a cifragem com a mesma mediaKey do upload e confere o hash antes de confiar no resultado.
  */
 export async function createStreamingSidecar(audio: Buffer, mediaKey: Uint8Array, fileEncSha256: Uint8Array): Promise<Buffer> {
@@ -52,11 +53,11 @@ export async function createStreamingSidecar(audio: Buffer, mediaKey: Uint8Array
   const hash = createHash('sha256').update(encrypted).update(mac).digest();
   if (hash.length !== fileEncSha256.length || !timingSafeEqual(hash, Buffer.from(fileEncSha256)))
     throw new Error('O áudio cifrado não confere com o que foi enviado ao servidor.');
+  const file = Buffer.concat([iv, encrypted, mac]);
   const parts: Buffer[] = [];
-  for (let start = 0; start < encrypted.length; start += SIDECAR_CHUNK) {
-    const previous = start === 0 ? iv : encrypted.subarray(start - 16, start);
-    const chunk = encrypted.subarray(start, start + SIDECAR_CHUNK);
-    parts.push(createHmac('sha256', macKey).update(previous).update(chunk).digest().subarray(0, 10));
+  for (let start = 0; start < file.length - iv.length; start += SIDECAR_CHUNK) {
+    const block = file.subarray(start, start + SIDECAR_CHUNK + iv.length);
+    parts.push(createHmac('sha256', macKey).update(block).digest().subarray(0, 10));
   }
   return Buffer.concat(parts);
 }
