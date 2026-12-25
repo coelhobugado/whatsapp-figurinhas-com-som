@@ -562,6 +562,10 @@ Scan the QR code in the terminal or at http://localhost:3999 from **Settings ›
 
 **How the sound sticker is sent:** the WebP and an Ogg/Opus voice-note-style audio are uploaded separately. The audio gets a `streamingSidecar`, and the message is wrapped as `Message.134 (FutureProofMessage) › Message.26 (StickerMessage) › StickerMessage.26 (AudioMessage)`. Baileys has supported these fields since 7.2.2; the bot builds the message itself so it can add the sidecar. The format was reverse engineered and may break with WhatsApp updates; this project is not affiliated with WhatsApp or Meta. Use at your own risk.
 
+## Créditos
+
+O formato da figurinha com som foi estudado a partir do [r-daneel-whatsapp](https://github.com/FelipePalombo/r-daneel-whatsapp), de Felipe Palombo. O código deste bot foi escrito do zero.
+
 ## Licença
 
 [MIT](LICENSE) © 2026 Gabriel Fonseca Silva
